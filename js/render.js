@@ -1,0 +1,888 @@
+'use strict';
+/* Little Green Man (Web) — rendering: world, characters, effects, overlays. Canvas is Y-UP (flipped in main.js). */
+
+Object.assign(Game.prototype, {
+
+  /* ---------------- Player expressive visuals (springs, blinking, fidgets) ---------------- */
+  playerFlags() {
+    const p = this.p, L = this.world.layout;
+    const lowBreath = L.isOceanFloor && this.breath <= 3.2 && !this.refilling && this.phase === 'playing';
+    let teetering = false, teeterDir = 0;
+    if (p.grounded && Math.abs(p.vx) < 1 && !p.onStairs && p.state !== 'hanging' && this.phase === 'playing' && !L.isOceanFloor) {
+      const leftOver = L.isOverSolidGround(p.x, 6);
+      const rightOver = L.isOverSolidGround(p.x + WC.playerWidth - 6, 6);
+      if (leftOver !== rightOver) { teetering = true; teeterDir = leftOver ? 1 : -1; }
+    }
+    const lowGrip = p.state === 'hanging' && p.grip <= 1.5 && this.phase === 'playing';
+    return { lowBreath, teetering, teeterDir, lowGrip };
+  },
+
+  updatePlayerVisuals(dt) {
+    const p = this.p;
+    const fl = this.playerFlags();
+    const hanging = p.state === 'hanging';
+    const dying = this.phase === 'dying';
+    if (p.happyEye > 0) p.happyEye = Math.max(0, p.happyEye - dt);
+    if (p.chomp > 0) p.chomp = Math.max(0, p.chomp - dt);
+
+    // Idle fidgets
+    if (p.grounded && Math.abs(p.vx) < 1 && !p.onStairs && !hanging && this.phase === 'playing' && !fl.lowBreath) {
+      p.idle += dt;
+      if (p.idleLookT > 0) p.idleLookT = Math.max(0, p.idleLookT - dt);
+      if (p.idle >= p.nextFidget) {
+        p.idle = 0;
+        p.nextFidget = rand(3.4, 5.8);
+        if (Math.random() < 0.5) { p.idleLook = Math.random() < 0.5 ? 1 : -1; p.idleLookT = 0.85; p.sproutVel += p.idleLook * 2.8; }
+        else { this.squash(0.88, 1.15); p.sproutVel += 3.5; }
+      }
+    } else p.idle = 0;
+
+    // Squash & stretch spring
+    const kS = 280, kD = 17.5;
+    const breathe = (p.grounded && Math.abs(p.vx) < 1 && !p.onStairs) ? Math.sin(this.gameTime * 3.4) * 0.032 : 0;
+    const airSt = (!p.grounded && !hanging && !p.onStairs && !dying) ? clamp(p.vy / 2100, -0.10, 0.14) : 0;
+    const tSX = 1 - breathe * 0.65 - airSt * 0.5, tSY = 1 + breathe + airSt;
+    p.sqVX += ((tSX - p.sqX) * kS - p.sqVX * kD) * dt;
+    p.sqVY += ((tSY - p.sqY) * kS - p.sqVY * kD) * dt;
+    p.sqX += p.sqVX * dt;
+    p.sqY += p.sqVY * dt;
+
+    // Sprout spring
+    const velTilt = (p.vx / WC.moveSpeed) * 0.36;
+    const airTilt = (!p.grounded && !hanging) ? clamp(-p.vy / 1150, -0.24, 0.28) : 0;
+    const droop = fl.lowBreath ? 0.55 : 0;
+    const breeze = Math.sin(this.gameTime * 3.8) * 0.06;
+    const target = clamp(velTilt + airTilt + droop + breeze, -0.8, 0.8);
+    p.sproutVel += ((target - p.sprout) * 145 - p.sproutVel * 10.5) * dt;
+    p.sprout = clamp(p.sprout + p.sproutVel * dt, -0.88, 0.88);
+
+    // Body lean
+    if (!hanging && !dying) {
+      let tl;
+      if (p.onStairs) tl = Math.sin(p.walkCycle) * 0.075;
+      else if (fl.teetering) tl = -fl.teeterDir * 0.14 + Math.sin(this.gameTime * 11) * 0.09;
+      else if (Math.abs(p.vx) > 1) tl = -p.facing * 0.085;
+      else tl = 0;
+      p.lean += (tl - p.lean) * Math.min(1, dt * 14);
+    }
+
+    p.blink -= dt;
+    if (p.blink < -0.11) p.blink = rand(2.2, 4.8);
+  },
+
+  /* ---------------- Main draw ---------------- */
+  draw(ctx) {
+    const tr = this.transition;
+    const t = this.gameTime;
+    ctx.save();
+    if (this.shake > 0.1) ctx.translate(rand(-1, 1) * this.shake, rand(-1, 1) * this.shake);
+
+    const world = this.world;
+    const theme = world.skyTheme;
+    GFX.drawSky(ctx, theme, 1);
+    let starA = theme.stars ? 1 : 0;
+    if (this.skyFade) {
+      const k = clamp(this.skyFade.t, 0, 1);
+      GFX.drawSky(ctx, this.skyFade.to, k);
+      starA = lerp(this.skyFade.from.stars ? 1 : 0, this.skyFade.to.stars ? 1 : 0, k);
+    }
+
+    // Stars, sun/moon
+    if (starA > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = starA;
+      for (const s of this.stars) {
+        ctx.globalAlpha = starA * clamp(0.42 + 0.54 * Math.sin(t * 2.5 + s.phase), 0, 1);
+        ctx.fillStyle = '#fff';
+        GFX.circle(ctx, s.x, s.y, s.r); ctx.fill();
+      }
+      ctx.restore();
+      ctx.save();
+      for (const s of this.shootingStars) {
+        ctx.globalAlpha = clamp(s.life / 0.55, 0, 1);
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + 28, s.y + 10); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    GFX.drawSun(ctx, theme, t, world.layout.season);
+
+    for (const c of this.clouds) GFX.drawCloud(ctx, c.x + this.parallaxX * 0.3, c.y, c.s, c.a);
+
+    // Birds
+    for (const b of this.birds) {
+      const flap = Math.sin(t * b.flap + b.phase) * 5.2;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.scale(b.scale, b.scale);
+      ctx.strokeStyle = 'rgba(36,48,71,0.52)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10, flap); ctx.quadraticCurveTo(-4, 3.5 + flap * 0.3, 0, 0); ctx.quadraticCurveTo(4, 3.5 + flap * 0.3, 10, flap);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    GFX.drawMountains(ctx, theme.hillFar, this.parallaxX * 0.55);
+    GFX.drawHills(ctx, theme.hillNear, this.parallaxX * 1.15, 150, 28);
+    for (const m of this.motes) {
+      ctx.fillStyle = `rgba(255,250,199,${0.28 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2.2 + m.ph))})`;
+      GFX.circle(ctx, m.bx + Math.sin(t * m.sp + m.ph) * m.ax, m.by + Math.cos(t * m.sp * 0.8 + m.ph) * m.ay, m.r); ctx.fill();
+    }
+
+    // World(s) + vertical transition offsets
+    let oyOld = 0;
+    if (tr && tr.t < WC.transSinkDur + WC.transDropDur) {
+      oyOld = -easeInCubic(tr.t / 0.8) * 560;
+      this.drawWorld(ctx, tr.oldWorld, oyOld);
+      if (tr.t >= WC.transSinkDur) {
+        const nOy = (1 - easeOutBack((tr.t - WC.transSinkDur) / WC.transDropDur)) * 560;
+        this.drawWorld(ctx, tr.nextWorld, nOy);
+      }
+    } else {
+      this.drawWorld(ctx, world, 0);
+    }
+
+    // Stair prompt
+    if (this.phase === 'playing' && this.stairPromptVisible) {
+      const st = world.layout.stairs;
+      const sx = st.x + st.width / 2, sy = WC.groundY + 72 + Math.sin(t * 6) * 4;
+      ctx.save();
+      ctx.fillStyle = 'rgba(14,22,38,0.82)'; ctx.strokeStyle = 'rgba(250,204,21,0.9)'; ctx.lineWidth = 1.6;
+      GFX.rr(ctx, sx - 22, sy - 11, 44, 22, 8); ctx.fill(); ctx.stroke();
+      GFX.text(ctx, '▲ Up', sx, sy, '800 12px "SF Pro Rounded", system-ui, sans-serif', '#fde047');
+      ctx.restore();
+    }
+
+    // Enemies
+    for (const r of this.reds) this.drawRed(ctx, r);
+    for (const f of this.flowers) this.drawFlower(ctx, f);
+
+    // Player + companions (ride with old world during floor transition)
+    ctx.save();
+    ctx.translate(0, oyOld);
+    for (const c of this.leavingCompanions) {
+      const k = c.leaveT / 0.65;
+      ctx.save();
+      ctx.translate(-c.facing * 18 * easeOutCubic(k), 42 * easeOutCubic(k));
+      this.drawCompanion(ctx, c, 1 - k, 1 - 0.55 * k);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.globalAlpha *= this.p.alpha;
+    for (const c of this.companions) { if (!c.hidden && !c.slot.flying) this.drawCompanion(ctx, c); }
+    this.drawPlayer(ctx);
+    for (const c of this.companions) { if (!c.hidden && c.slot.flying) this.drawCompanion(ctx, c); }
+    ctx.restore();
+    ctx.restore();
+
+    // Ocean water overlay (characters appear submerged)
+    if (tr && tr.t < WC.transSinkDur + WC.transDropDur) {
+      if (tr.oldWorld.layout.isOceanFloor) this.drawOceanWater(ctx, tr.oldWorld, oyOld);
+      if (tr.t >= WC.transSinkDur && tr.nextWorld.layout.isOceanFloor) {
+        this.drawOceanWater(ctx, tr.nextWorld, (1 - easeOutBack((tr.t - WC.transSinkDur) / WC.transDropDur)) * 560);
+      }
+    } else if (world.layout.isOceanFloor) {
+      this.drawOceanWater(ctx, world, 0);
+    }
+
+    // Weather
+    this.drawWeather(ctx);
+
+    // FX
+    this.drawFx(ctx);
+    for (const b of this.blackHoles) this.drawBlackHole(ctx, b);
+
+    // Badges (air / grip)
+    this.drawBadges(ctx);
+
+    // Metallic roof
+    ctx.fillStyle = 'rgb(43,56,77)';
+    ctx.fillRect(-30, WC.topRoofY, W + 60, 24);
+    ctx.fillStyle = 'rgb(20,28,46)';
+    ctx.fillRect(-30, WC.topRoofY, W + 60, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(-30, WC.topRoofY + 12, W + 60, 2);
+
+    ctx.restore();
+  },
+
+  /* ---------------- World ---------------- */
+  drawWorld(ctx, world, oy) {
+    const t = this.gameTime;
+    ctx.save();
+    ctx.translate(0, oy);
+    const L = world.layout;
+
+    if (L.isOceanFloor) {
+      for (const f of world.fish) {
+        ctx.save();
+        ctx.translate(f.x, f.baseY + Math.sin(t * 2.2 + f.phase) * 4.5);
+        ctx.scale(f.dir * f.scale, f.scale);
+        ctx.fillStyle = f.tint;
+        GFX.ellipse(ctx, 0, 0, 9, 4.75); ctx.fill();
+        const tw = 0.72 + 0.28 * Math.sin(t * 10.5 + f.phase);
+        ctx.beginPath(); ctx.moveTo(-7.5, 0); ctx.lineTo(-7.5 - 8 * tw, 5.5); ctx.lineTo(-7.5 - 8 * tw, -5.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.72)'; GFX.circle(ctx, 5.2, 1.4, 1.2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Static level layer
+    GFX.blitLayer(ctx, world.layer);
+
+    // Pit hazards: jets first, then wave/flame surfaces on top
+    for (const hz of world.hazards) this.drawPitJet(ctx, hz);
+    for (const hz of world.hazards) this.drawPitSurface(ctx, hz);
+
+    // Swaying grass / kelp
+    for (const b of world.blades) {
+      ctx.save();
+      ctx.translate(b.x, WC.groundY - 1);
+      ctx.rotate(-b.angle);
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.moveTo(-1.8, 0);
+      ctx.quadraticCurveTo(-2.2, b.h * 0.55, 0.6, b.h);
+      ctx.quadraticCurveTo(1.8, b.h * 0.45, 1.8, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Goal flag at top of the stairs
+    const st = L.stairs;
+    const fx = st.x + st.width / 2, fy = WC.secondFloorY;
+    ctx.strokeStyle = 'rgb(224,214,196)'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + 56); ctx.stroke();
+    ctx.fillStyle = 'rgb(250,204,21)';
+    GFX.circle(ctx, fx, fy + 58, 3); ctx.fill();
+    ctx.fillStyle = 'rgb(239,68,68)'; ctx.strokeStyle = 'rgb(153,27,27)'; ctx.lineWidth = 1.3;
+    const dir = L.isOdd ? -1 : 1; // flag points toward the level interior
+    ctx.beginPath();
+    ctx.moveTo(fx, fy + 54);
+    for (let i = 1; i <= 6; i++) {
+      const u = i / 6;
+      ctx.lineTo(fx + dir * u * 30, fy + 54 - u * 4 + Math.sin(t * 5 - u * 5) * 3 * u);
+    }
+    for (let i = 6; i >= 1; i--) {
+      const u = i / 6;
+      ctx.lineTo(fx + dir * u * 30, fy + 40 + u * 0 + Math.sin(t * 5 - u * 5) * 3 * u - (u * 2));
+    }
+    ctx.lineTo(fx, fy + 40);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.restore();
+  },
+
+  drawPitSurface(ctx, hz) {
+    const pit = hz.pit, t = this.gameTime;
+    const x0 = pit.x, x1 = pit.x + pit.width;
+    const glowA = hz.state === 'telegraph' ? 0.95 + 0.35 * Math.abs(Math.sin(t * 22)) : (hz.state === 'erupting' ? 1.25 : 0.75);
+
+    // Glow
+    ctx.save();
+    ctx.translate(pit.x + pit.width / 2, pit.kind === 'water' ? 36 : 34);
+    ctx.scale(1, pit.kind === 'water' ? 0.55 : 0.72);
+    const r = pit.width * (pit.kind === 'water' ? 0.65 : 0.75);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    const gc = pit.kind === 'water' ? [38, 199, 250] : [255, 112, 20];
+    g.addColorStop(0, rgba(gc, 0.65)); g.addColorStop(0.45, rgba(gc, 0.2)); g.addColorStop(1, rgba(gc, 0));
+    ctx.globalAlpha = clamp(pit.kind === 'water' ? 0.7 + 0.18 * Math.sin(t * 2.8) : 0.75 + 0.25 * Math.sin(t * 11), 0, 1) * Math.min(1.3, glowA) ;
+    ctx.fillStyle = g;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+    ctx.restore();
+
+    if (pit.kind === 'water') {
+      const off = hz.wave.offsets;
+      const steps = hz.wave.count - 1;
+      const sw = pit.width / steps;
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      for (let i = 0; i <= steps; i++) ctx.lineTo(x0 + i * sw, 55 + Math.sin(i * 0.65 - t * 3.8) * 3.5 + off[i] * 0.55);
+      ctx.lineTo(x1, 0); ctx.closePath();
+      ctx.fillStyle = 'rgba(13,107,194,0.85)'; ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      for (let i = 0; i <= steps; i++) ctx.lineTo(x0 + i * sw, 50 + Math.sin(i * 0.78 + t * 4.8) * 3.8 + Math.cos(i * 0.35 - t * 2.4) * 1.4 + off[i]);
+      ctx.lineTo(x1, 0); ctx.closePath();
+      ctx.fillStyle = 'rgba(31,173,240,0.82)'; ctx.fill();
+
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const y = 50 + Math.sin(i * 0.78 + t * 4.8) * 3.8 + Math.cos(i * 0.35 - t * 2.4) * 1.4 + off[i];
+        if (i === 0) ctx.moveTo(x0, y); else ctx.lineTo(x0 + i * sw, y);
+      }
+      ctx.strokeStyle = 'rgba(199,247,255,0.9)'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.stroke();
+    } else {
+      const tongues = Math.max(6, Math.floor(pit.width / 13));
+      const tw = pit.width / tongues;
+      const flame = (baseH, amp, speed, phaseOff, fill) => {
+        ctx.beginPath();
+        ctx.moveTo(x0, 0);
+        ctx.lineTo(x0, baseH * 0.55);
+        for (let i = 0; i < tongues; i++) {
+          const lx = x0 + i * tw, rx = lx + tw;
+          const sway = Math.sin(t * speed + i * 1.7 + phaseOff) * (tw * 0.28);
+          const tipY = baseH + Math.sin(t * speed * 1.35 + i * 2.3 + phaseOff) * amp;
+          const dipY = baseH * 0.48 + Math.cos(t * speed + i * 1.1) * 4;
+          ctx.quadraticCurveTo(lx + tw * 0.25, baseH * 0.78, (lx + rx) / 2 + sway, tipY);
+          ctx.quadraticCurveTo(rx - tw * 0.22, baseH * 0.74, rx, dipY);
+        }
+        ctx.lineTo(x1, 0); ctx.closePath();
+        ctx.fillStyle = fill; ctx.fill();
+      };
+      flame(52, 14, 7.5, 0.0, 'rgba(235,56,15,0.92)');
+      flame(38, 11, 9.2, 1.4, 'rgba(255,143,20,0.9)');
+      flame(23, 8, 11.4, 2.9, 'rgba(255,235,92,0.92)');
+    }
+  },
+
+  drawPitJet(ctx, hz) {
+    if (hz.state === 'idle' || hz.jetTop <= 56) return;
+    const pit = hz.pit, t = this.gameTime;
+    const cx = pit.x + pit.width / 2;
+    const topY = hz.jetTop, baseY = 34;
+    const tele = hz.state === 'telegraph';
+
+    if (pit.kind === 'water') {
+      const outerW = tele ? pit.width * 0.78 : pit.width * 0.68;
+      const innerW = outerW * 0.54;
+      const steps = 8, segH = Math.max(4, (topY - baseY) / steps);
+      const column = (halfW, wob, freq, phase) => {
+        ctx.beginPath();
+        ctx.moveTo(cx - halfW * 1.12, baseY);
+        for (let s = 1; s <= steps; s++) {
+          const frac = s / steps, y = baseY + s * segH;
+          const taper = 1 - 0.16 * Math.sin(frac * Math.PI);
+          ctx.lineTo(cx - halfW * taper + Math.sin(t * freq - s * 0.9 + phase) * wob, y);
+        }
+        for (let s = steps; s >= 1; s--) {
+          const frac = s / steps, y = baseY + s * segH;
+          const taper = 1 - 0.16 * Math.sin(frac * Math.PI);
+          ctx.lineTo(cx + halfW * taper + Math.sin(t * freq - s * 0.9 + phase + 1.3) * wob, y);
+        }
+        ctx.lineTo(cx + halfW * 1.12, baseY);
+        ctx.closePath();
+      };
+      ctx.save();
+      ctx.globalAlpha = tele ? 0.52 : 0.76;
+      column(outerW * 0.5, tele ? 2.5 : 4.2, 14, 0); ctx.fillStyle = 'rgb(26,163,245)'; ctx.fill();
+      ctx.globalAlpha = tele ? 0.62 : 0.86;
+      column(innerW * 0.5, tele ? 1.8 : 3.0, 18, 1.8); ctx.fillStyle = 'rgb(158,240,255)'; ctx.fill();
+      const capW = topY >= WC.pitJetMaxY - 12 ? pit.width * 0.96 : outerW * 1.05;
+      const capH = tele ? 12 : 18;
+      ctx.globalAlpha = tele ? 0.55 + 0.35 * Math.abs(Math.sin(t * 16)) : 0.92;
+      ctx.fillStyle = 'rgb(230,252,255)';
+      GFX.ellipse(ctx, cx, topY, capW * 0.5, capH * 0.5); ctx.fill();
+      GFX.ellipse(ctx, cx, topY + capH * 0.2, capW * 0.34, capH * 0.36); ctx.fill();
+      ctx.restore();
+    } else {
+      const outerW = tele ? pit.width * 0.80 : pit.width * 0.72;
+      const innerW = outerW * 0.56;
+      const steps = 9, segH = Math.max(4, (topY - baseY) / steps);
+      const column = (halfW, sway, freq, phase) => {
+        ctx.beginPath();
+        ctx.moveTo(cx - halfW * 1.10, baseY);
+        for (let s = 1; s <= steps; s++) {
+          const frac = s / steps, y = baseY + s * segH;
+          const flare = s === steps ? 0.75 : 1 - 0.12 * frac;
+          ctx.lineTo(cx - halfW * flare + Math.sin(t * freq - s * 1.1 + phase) * sway * (0.4 + frac), y);
+        }
+        ctx.lineTo(cx + Math.sin(t * (freq + 3) + phase) * sway, topY + (tele ? 6 : 10));
+        for (let s = steps; s >= 1; s--) {
+          const frac = s / steps, y = baseY + s * segH;
+          const flare = s === steps ? 0.75 : 1 - 0.12 * frac;
+          ctx.lineTo(cx + halfW * flare + Math.sin(t * freq - s * 1.1 + phase + 1.5) * sway * (0.4 + frac), y);
+        }
+        ctx.lineTo(cx + halfW * 1.10, baseY);
+        ctx.closePath();
+      };
+      ctx.save();
+      ctx.globalAlpha = tele ? 0.55 : 0.84;
+      column(outerW * 0.5, tele ? 3.2 : 5.8, 15, 0); ctx.fillStyle = 'rgb(245,61,15)'; ctx.fill();
+      ctx.globalAlpha = tele ? 0.65 : 0.92;
+      column(innerW * 0.5, tele ? 2.4 : 4.2, 19, 1.7); ctx.fillStyle = 'rgb(255,163,26)'; ctx.fill();
+      const capW = topY >= WC.pitJetMaxY - 12 ? pit.width * 0.90 : outerW * 0.72;
+      const capH = tele ? 12 : 16;
+      ctx.globalAlpha = tele ? 0.5 + 0.45 * Math.abs(Math.sin(t * 18)) : 0.92;
+      ctx.fillStyle = 'rgb(255,242,122)';
+      GFX.ellipse(ctx, cx, topY, capW * 0.5, capH * 0.5); ctx.fill();
+      ctx.restore();
+    }
+  },
+
+  drawOceanWater(ctx, world, oy) {
+    const t = this.gameTime;
+    ctx.save();
+    ctx.translate(0, oy);
+    const baseY = WC.oceanWaterY;
+    const steps = this.oceanWave.count - 1, sw = W / steps;
+    const off = this.oceanWave.offsets;
+
+    // Body gradient
+    const g = ctx.createLinearGradient(0, WC.groundY, 0, baseY);
+    g.addColorStop(0, 'rgba(10,92,163,0.52)');
+    g.addColorStop(1, 'rgba(56,199,235,0.34)');
+    ctx.beginPath();
+    ctx.moveTo(0, WC.groundY);
+    for (let i = 0; i <= steps; i++) {
+      const y = baseY + Math.sin(i * 0.50 + t * 3.2) * 3.4 + Math.cos(i * 0.22 - t * 1.6) * 1.5 + off[i];
+      ctx.lineTo(i * sw, y);
+    }
+    ctx.lineTo(W, WC.groundY); ctx.closePath();
+    ctx.fillStyle = g; ctx.fill();
+
+    // Back wave tint
+    ctx.beginPath();
+    ctx.moveTo(0, WC.groundY);
+    for (let i = 0; i <= steps; i++) ctx.lineTo(i * sw, baseY + 4 + Math.sin(i * 0.4 - t * 2.6) * 3 + off[i] * 0.6);
+    ctx.lineTo(W, WC.groundY); ctx.closePath();
+    ctx.fillStyle = 'rgba(13,115,199,0.18)'; ctx.fill();
+
+    // Caustics
+    ctx.globalAlpha = 0.70 + 0.30 * Math.sin(t * 1.8);
+    ctx.fillStyle = 'rgba(190,250,255,0.10)';
+    for (let i = 0; i < 9; i++) {
+      const cx = ((i * 131 + t * 18) % (W + 80)) - 40;
+      ctx.beginPath();
+      ctx.moveTo(cx, baseY - 4);
+      ctx.lineTo(cx + 22, baseY - 4);
+      ctx.lineTo(cx + 8 + Math.sin(t + i) * 10, WC.groundY + 6);
+      ctx.lineTo(cx - 6 + Math.sin(t + i) * 10, WC.groundY + 6);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Crest
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const y = baseY + Math.sin(i * 0.50 + t * 3.2) * 3.4 + Math.cos(i * 0.22 - t * 1.6) * 1.5 + off[i];
+      if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * sw, y);
+    }
+    ctx.strokeStyle = 'rgba(214,252,255,0.9)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.restore();
+  },
+
+  /* ---------------- Characters ---------------- */
+  drawRed(ctx, r) {
+    const t = this.gameTime;
+    const p = this.p;
+    const marching = r.landed && !r.waiting;
+    const bounce = marching ? Math.abs(Math.sin(r.walkCycle)) * 2.4 : (r.waiting ? Math.abs(Math.sin(t * 7.5)) * 1.0 : 0);
+    const cx = r.x + WC.redWidth / 2;
+    ctx.save();
+    ctx.translate(cx, r.y + bounce);
+    if (!r.landed) { ctx.translate(0, 14); ctx.rotate(r.rot); ctx.translate(0, -14); }
+    else if (r.waiting) ctx.rotate(r.walkDir * 0.08 + Math.sin(t * 9) * 0.03);
+    else ctx.rotate(-r.walkDir * 0.06 + Math.sin(r.walkCycle) * 0.045);
+    ctx.scale(r.sqX, r.sqY);
+
+    const step = marching ? Math.sin(r.walkCycle) * 3.2 : 0;
+    const pump = marching ? Math.sin(r.walkCycle) * 2.8 : 0;
+    const C = GFX.COLORS.red;
+    ctx.fillStyle = C.foot; ctx.strokeStyle = C.stroke; ctx.lineWidth = 1.2;
+    GFX.circle(ctx, -5 + step, 2.6, 3.2); ctx.fill(); ctx.stroke();
+    GFX.circle(ctx, 5 - step, 2.6, 3.2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C.top;
+    GFX.circle(ctx, -14, 11 - pump, 3.1); ctx.fill(); ctx.stroke();
+    GFX.circle(ctx, 14, 11 + pump, 3.1); ctx.fill(); ctx.stroke();
+    GFX.blobBody(ctx, -13, 4, 26, 24, C, 7.5, 2.2);
+
+    // Angry face
+    const lookUp = r.landed && p.state === 'hanging' && Math.abs(cx - (p.x + WC.playerWidth / 2)) < 44;
+    const eyeY = WC.redHeight - 10.5;
+    for (const ex of [-5, 5]) {
+      ctx.fillStyle = '#fff'; GFX.circle(ctx, ex, eyeY, 4); ctx.fill();
+      ctx.fillStyle = 'rgb(26,13,18)';
+      GFX.circle(ctx, ex + (lookUp ? 0 : r.walkDir * 1.4), eyeY + (lookUp ? 2.1 : 0), 2.2); ctx.fill();
+      ctx.fillStyle = '#fff'; GFX.circle(ctx, ex + (lookUp ? 0 : r.walkDir * 1.4) - 0.7, eyeY + (lookUp ? 2.1 : 0) + 0.8, 0.8); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgb(77,10,13)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-9, eyeY + 6); ctx.lineTo(-2, eyeY + 3.4); ctx.moveTo(9, eyeY + 6); ctx.lineTo(2, eyeY + 3.4); ctx.stroke();
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, 7.6, 3.2, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,170,170,0.35)';
+    GFX.ellipse(ctx, -10, eyeY - 5, 3.2, 2); ctx.fill();
+    GFX.ellipse(ctx, 10, eyeY - 5, 3.2, 2); ctx.fill();
+
+    if (lookUp) {
+      GFX.text(ctx, '?', 0, WC.redHeight + 14 + Math.sin(t * 11) * 2.5, '900 20px "SF Pro Rounded", system-ui, sans-serif', '#fde047', 'center', 'rgba(20,12,0,0.9)', 4);
+    }
+    ctx.restore();
+  },
+
+  drawFlower(ctx, f) {
+    const t = this.gameTime;
+    const isSkip = f.landed && !f.waiting;
+    const hop = isSkip ? Math.abs(Math.sin(f.walkCycle * 0.72)) * 6.8 : (f.waiting ? Math.abs(Math.sin(t * 6)) * 1.6 : 0);
+    ctx.save();
+    ctx.translate(f.x + 13, f.y + hop);
+    // glow halo
+    const hs = 0.92 + 0.16 * Math.sin(t * 5.2);
+    const g = ctx.createRadialGradient(0, 14, 0, 0, 14, 30 * hs);
+    g.addColorStop(0, 'rgba(255,224,102,0.55)'); g.addColorStop(1, 'rgba(255,224,102,0)');
+    ctx.fillStyle = g; ctx.fillRect(-34, -20, 68, 68);
+
+    if (!f.landed) { ctx.translate(0, 14); ctx.rotate(f.rot); ctx.translate(0, -14); }
+    else if (f.waiting) ctx.rotate(f.walkDir * 0.08 + Math.sin(t * 7.2) * 0.04);
+    else ctx.rotate(Math.sin(f.walkCycle * 0.72) * 0.11);
+    ctx.scale(f.sqX, f.sqY);
+
+    // petal crown
+    ctx.save();
+    ctx.translate(0, 14); ctx.rotate(f.crown);
+    for (let i = 0; i < 8; i++) {
+      ctx.save();
+      ctx.rotate(i * Math.PI / 4);
+      const pg = ctx.createLinearGradient(0, 5, 0, 18);
+      pg.addColorStop(0, 'rgb(245,163,13)'); pg.addColorStop(0.58, 'rgb(255,224,56)'); pg.addColorStop(1, 'rgb(255,247,166)');
+      ctx.fillStyle = pg; ctx.strokeStyle = 'rgba(184,102,8,0.9)'; ctx.lineWidth = 1.2;
+      GFX.ellipse(ctx, 0, 11.6, 5.2, 6.1); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    const stepF = isSkip ? Math.sin(f.walkCycle) * 3.2 : 0;
+    const flutter = isSkip ? Math.sin(f.walkCycle * 1.8) * 0.34 : Math.sin(t * 8) * 0.18;
+    const C = GFX.COLORS.gold;
+    ctx.fillStyle = C.foot; ctx.strokeStyle = C.stroke; ctx.lineWidth = 1.1;
+    GFX.circle(ctx, -5 + stepF, 2.4, 3); ctx.fill(); ctx.stroke();
+    GFX.circle(ctx, 5 - stepF, 2.4, 3); ctx.fill(); ctx.stroke();
+    // leaf arms
+    for (const d of [-1, 1]) {
+      ctx.save();
+      ctx.translate(d * 12, 11);
+      ctx.rotate(d * (0.45 + d * flutter * -1));
+      ctx.fillStyle = 'rgb(87,222,112)'; ctx.strokeStyle = 'rgb(31,117,51)'; ctx.lineWidth = 1;
+      GFX.ellipse(ctx, d * 4, 0, 4.6, 2.3); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    GFX.blobBody(ctx, -12, 4, 24, 22, C, 7, 2);
+    GFX.face(ctx, {
+      eyeY: 17, eyeSep: 5, eyeR: 3.4, pupilR: 1.9, shiftX: f.walkDir * 0.9, shiftY: 0, blink: false, happy: isSkip && Math.sin(f.walkCycle * 0.72) > 0.2,
+      mouthO: false, cheekY: 12.5, cheekX: 8.8, cheekScale: 1, cheekW: 0.9, smileY: 10, smileR: 3.4, stroke: C.stroke,
+      cheekColor: 'rgba(255,128,148,0.6)',
+    });
+    ctx.restore();
+  },
+
+  drawPlayer(ctx) {
+    const p = this.p;
+    if (!p.visible) return;
+    const t = this.gameTime;
+    const fl = this.playerFlags();
+    const hanging = p.state === 'hanging';
+    const dying = this.phase === 'dying';
+    const w = WC.playerWidth, h = WC.playerHeight;
+    const cx = p.x + w / 2;
+    const walkHop = (p.grounded && Math.abs(p.vx) > 1 && !hanging) ? Math.abs(Math.sin(p.walkCycle)) * 2.6 : 0;
+    const jitter = fl.lowGrip ? Math.sin(t * 42) * 1.05 : 0;
+
+    ctx.save();
+    ctx.translate(cx + jitter, p.y + walkHop);
+    if (p.appearScale !== 1) ctx.scale(p.appearScale, p.appearScale);
+
+    // Soft ground shadow handled separately
+    if (hanging) {
+      ctx.translate(0, h); ctx.rotate(p.lean); ctx.translate(0, -h);
+    } else if (dying && this.lastDeathReason === 'pitFire') {
+      ctx.translate(0, h / 2); ctx.rotate(p.lean); ctx.translate(0, -h / 2);
+    } else {
+      ctx.rotate(p.lean);
+    }
+    ctx.scale(p.sqX, p.sqY);
+
+    if (p.invuln > 0 && p.redFlash <= 0 && !dying) ctx.globalAlpha *= (Math.floor(t * 16) % 2 === 0 ? 0.52 : 1.0);
+
+    const flashRed = (p.redFlash > 0 && Math.floor(t * 24) % 2 === 0) || (dying && this.lastDeathReason === 'pitFire');
+    const flashGood = p.goodFlash > 0 && !flashRed && !dying;
+    const C = flashRed ? GFX.COLORS.hurt : (flashGood ? GFX.COLORS.good : GFX.COLORS.green);
+
+    // Hands
+    const shimmy = (hanging && Math.abs(p.vx) > 5 && p.hangAnchored) ? Math.sin(p.hangWalk) : 0;
+    if (hanging || p.onStairs) {
+      ctx.fillStyle = C.top; ctx.strokeStyle = C.stroke; ctx.lineWidth = 1.6;
+      let hl, hr;
+      if (hanging) {
+        hl = [-w / 2 + 4 + shimmy * 3.2, h - 1.5 + Math.max(0, shimmy) * 2.2];
+        hr = [w / 2 - 4 - shimmy * 3.2, h - 1.5 + Math.max(0, -shimmy) * 2.2];
+      } else {
+        const reach = Math.sin(p.walkCycle) * 4.8;
+        hl = [-w / 2 + 1, h * 0.56 + reach]; hr = [w / 2 - 1, h * 0.56 - reach];
+      }
+      GFX.circle(ctx, hl[0], hl[1], 3.8); ctx.fill(); ctx.stroke();
+      GFX.circle(ctx, hr[0], hr[1], 3.8); ctx.fill(); ctx.stroke();
+    }
+
+    // Feet
+    let fL, fR;
+    if (hanging) {
+      const dx = Math.sin(t * 5.2) * 2.4 - (p.vx / WC.hangMoveSpeed) * 2.5;
+      const ky = Math.sin(t * (Math.abs(p.vx) > 5 ? 11 : 8.2)) * 2.4;
+      fL = [-6 + dx, 3.2 + ky]; fR = [6 + dx, 3.2 - ky];
+    } else if (p.onStairs) {
+      const fs = Math.sin(p.walkCycle) * 2.8;
+      fL = [-6, 3.2 - fs]; fR = [6, 3.2 + fs];
+    } else {
+      const wo = (p.grounded && Math.abs(p.vx) > 1) ? Math.sin(p.walkCycle) * 3.8 : 0;
+      fL = [-6 + wo, 3.2]; fR = [6 - wo, 3.2];
+    }
+    ctx.fillStyle = C.foot; ctx.strokeStyle = C.stroke; ctx.lineWidth = 1.5;
+    GFX.circle(ctx, fL[0], fL[1], 3.9); ctx.fill(); ctx.stroke();
+    GFX.circle(ctx, fR[0], fR[1], 3.9); ctx.fill(); ctx.stroke();
+
+    // Sprout (behind body top)
+    ctx.save();
+    ctx.translate(0, h - 4);
+    ctx.rotate(p.sprout);
+    ctx.strokeStyle = 'rgb(15,102,46)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-1.5, 5, 0.5, 9); ctx.stroke();
+    for (const d of [-1, 1]) {
+      ctx.save();
+      ctx.translate(0.5, 9);
+      ctx.rotate(-d * 0.75 + 0);
+      ctx.fillStyle = d < 0 ? 'rgb(97,240,140)' : 'rgb(56,214,102)'; ctx.strokeStyle = 'rgb(15,102,46)'; ctx.lineWidth = 1.2;
+      GFX.ellipse(ctx, 0, 4.6, 2.9, 5.2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Body
+    GFX.blobBody(ctx, -w / 2, 4, w, h - 4, C, 8.5, 2.4);
+
+    // Face
+    const hideNormal = dying;
+    const showHappy = !dying && !flashRed && (p.happyEye > 0 || (this.world.layout.isOceanFloor && this.refilling));
+    const isChomp = p.chomp > 0;
+    const showO = dying || flashRed || isChomp || (!p.grounded && !hanging && !p.onStairs && p.vy < -360);
+    let shiftX;
+    if (hanging && Math.abs(p.vx) > 5) shiftX = p.facing * 1.9;
+    else if (hanging || fl.lowBreath) shiftX = 0;
+    else if (fl.teetering) shiftX = fl.teeterDir * 1.9;
+    else if (p.idleLookT > 0) shiftX = p.idleLook * 2.0;
+    else shiftX = p.facing * 1.9;
+    let shiftY;
+    if (hanging || fl.lowBreath) shiftY = 2.0;
+    else if (fl.teetering) shiftY = -1.9;
+    else if (p.vy > 80) shiftY = 1.3;
+    else if (p.vy < -220) shiftY = -1.1;
+    else shiftY = 0;
+    const puff = fl.lowBreath ? 1.48 + 0.16 * Math.abs(Math.sin(t * 11)) : 1;
+
+    GFX.face(ctx, {
+      eyeY: h - 13, eyeSep: 5.6, eyeR: 4.6, pupilR: 2.7, shiftX, shiftY,
+      blink: p.blink < 0 && !flashRed && !hideNormal && !showHappy,
+      happy: showHappy, dizzy: dying, mouthO: showO, mouthScale: isChomp ? 1.32 : 1,
+      cheekY: h - 18.5, cheekX: 10, cheekScale: puff, cheekW: 1.5,
+      cheekColor: fl.lowBreath ? 'rgba(255,92,122,0.78)' : 'rgba(255,140,158,0.52)',
+      smileY: h - 22.6, smileR: 4.4, stroke: C.stroke,
+    });
+
+    // Sweat drop
+    if ((fl.lowBreath || fl.teetering || fl.lowGrip) && !dying) {
+      const dc = (t * 1.8) % 1;
+      ctx.globalAlpha *= 1 - dc * 0.55;
+      ctx.fillStyle = 'rgba(158,224,255,0.95)';
+      ctx.beginPath();
+      const sx = 12.5, sy = h - 6.5 - dc * 4.5;
+      ctx.moveTo(sx, sy + 4); ctx.quadraticCurveTo(sx + 3, sy - 1, sx, sy - 3.5); ctx.quadraticCurveTo(sx - 3, sy - 1, sx, sy + 4);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Ground contact shadow
+    if (this.phase === 'playing' && this.world.layout.isOverSolidGround(p.x, w) && p.y >= WC.groundY - 2) {
+      const above = Math.max(0, p.y - WC.groundY);
+      const f = Math.max(0.26, 1 - above / 220);
+      ctx.save();
+      ctx.globalAlpha *= 0.30 * f;
+      ctx.fillStyle = '#000';
+      GFX.ellipse(ctx, cx, WC.groundY + 1, 15 * f, 3.4 * f); ctx.fill();
+      ctx.restore();
+    }
+  },
+
+  /* ---------------- Weather & FX ---------------- */
+  drawWeather(ctx) {
+    for (const w of this.weather) {
+      const fadeIn = clamp(w.age / 0.6, 0, 1), fadeOut = clamp((w.maxAge - w.age) / 1.2, 0, 1);
+      const a = Math.min(fadeIn, fadeOut);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(w.x, w.y);
+      ctx.rotate(w.rot);
+      switch (w.kind) {
+        case 'petal':
+          ctx.fillStyle = 'rgba(255,184,214,0.85)'; GFX.ellipse(ctx, 0, 0, w.size, w.size * 0.55); ctx.fill();
+          ctx.fillStyle = 'rgba(255,224,236,0.9)'; GFX.ellipse(ctx, 0.6, 0.4, w.size * 0.5, w.size * 0.25); ctx.fill();
+          break;
+        case 'firefly': {
+          const pulse = 0.5 + 0.5 * Math.sin(w.age * 3.4 + w.phase);
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w.size * 5);
+          g.addColorStop(0, `rgba(255,240,128,${0.8 * pulse})`); g.addColorStop(1, 'rgba(255,240,128,0)');
+          ctx.fillStyle = g; GFX.circle(ctx, 0, 0, w.size * 5); ctx.fill();
+          ctx.fillStyle = `rgba(255,252,199,${0.5 + 0.5 * pulse})`; GFX.circle(ctx, 0, 0, w.size * 0.8); ctx.fill();
+          break;
+        }
+        case 'leaf':
+          ctx.fillStyle = w.hue; GFX.ellipse(ctx, 0, 0, w.size, w.size * 0.5); ctx.fill();
+          ctx.strokeStyle = 'rgba(80,30,10,0.5)'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-w.size, 0); ctx.lineTo(w.size, 0); ctx.stroke();
+          break;
+        case 'snow':
+          ctx.fillStyle = 'rgba(255,255,255,0.92)'; GFX.circle(ctx, 0, 0, w.size); ctx.fill();
+          break;
+      }
+      ctx.restore();
+    }
+  },
+
+  drawFx(ctx) {
+    for (const f of this.fx) {
+      const k = clamp(f.life / f.max, 0, 1);
+      ctx.save();
+      switch (f.k) {
+        case 'puff':
+          ctx.globalAlpha = k * 0.8; ctx.fillStyle = f.color;
+          GFX.circle(ctx, f.x, f.y, f.r * (1.6 - 0.6 * k)); ctx.fill();
+          break;
+        case 'dot':
+          ctx.globalAlpha = Math.min(1, k * 1.6); ctx.fillStyle = f.color;
+          GFX.circle(ctx, f.x, f.y, f.r * (0.4 + 0.6 * k)); ctx.fill();
+          break;
+        case 'bubble':
+          ctx.globalAlpha = Math.min(1, k * 1.8);
+          ctx.fillStyle = f.color; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 0.9;
+          GFX.circle(ctx, f.x, f.y, f.r); ctx.fill(); ctx.stroke();
+          break;
+        case 'star': {
+          ctx.globalAlpha = k; ctx.fillStyle = f.color;
+          const r = f.r * (0.5 + k * 0.7);
+          ctx.beginPath();
+          ctx.moveTo(f.x, f.y + r); ctx.lineTo(f.x + r * 0.32, f.y + r * 0.32); ctx.lineTo(f.x + r, f.y); ctx.lineTo(f.x + r * 0.32, f.y - r * 0.32);
+          ctx.lineTo(f.x, f.y - r); ctx.lineTo(f.x - r * 0.32, f.y - r * 0.32); ctx.lineTo(f.x - r, f.y); ctx.lineTo(f.x - r * 0.32, f.y + r * 0.32);
+          ctx.closePath(); ctx.fill();
+          break;
+        }
+        case 'rect':
+          ctx.globalAlpha = Math.min(1, k * 2); ctx.fillStyle = f.color;
+          ctx.translate(f.x, f.y); ctx.rotate(f.rot); ctx.fillRect(-f.r, -f.r * 0.5, f.r * 2, f.r);
+          break;
+        case 'petal':
+          ctx.globalAlpha = Math.min(1, k * 1.6); ctx.fillStyle = f.color;
+          ctx.translate(f.x, f.y); ctx.rotate(f.rot); GFX.ellipse(ctx, 0, 0, f.r, f.r * 0.55); ctx.fill();
+          break;
+        case 'ring': {
+          const u = 1 - k;
+          ctx.globalAlpha = k; ctx.strokeStyle = f.color; ctx.lineWidth = f.lw * k + 0.6;
+          GFX.circle(ctx, f.x, f.y, f.r + (f.maxR - f.r) * easeOutCubic(u)); ctx.stroke();
+          break;
+        }
+        case 'ghost': {
+          ctx.globalAlpha = k * 0.34;
+          ctx.fillStyle = 'rgb(122,255,166)';
+          GFX.rr(ctx, f.x, f.y + 4, WC.playerWidth, WC.playerHeight - 4, 8); ctx.fill();
+          break;
+        }
+        case 'streak': {
+          ctx.globalAlpha = k * 0.7;
+          const g = ctx.createLinearGradient(0, f.y, 0, f.y2);
+          g.addColorStop(0, 'rgba(166,245,209,0)'); g.addColorStop(1, 'rgba(235,255,245,0.95)');
+          ctx.strokeStyle = g; ctx.lineWidth = 5 * k + 1; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x, f.y2 + 20); ctx.stroke();
+          break;
+        }
+        case 'text': {
+          const pop = 0.7 + 0.36 * clamp((1 - k) * 8, 0, 1) - 0.06 * clamp((1 - k) * 8 - 1, 0, 1);
+          ctx.globalAlpha = clamp(k * 2.2, 0, 1);
+          ctx.translate(f.x, f.y); ctx.scale(Math.min(1.06, pop), Math.min(1.06, pop)); ctx.translate(-f.x, -f.y);
+          GFX.text(ctx, f.text, f.x, f.y, '800 18px "SF Pro Rounded", ui-rounded, system-ui, sans-serif', f.color, 'center', 'rgba(10,18,36,0.92)', 4);
+          break;
+        }
+      }
+      ctx.restore();
+    }
+  },
+
+  drawBlackHole(ctx, b) {
+    let s;
+    if (b.age < b.openDur) s = easeOutBack(b.age / b.openDur);
+    else if (b.age < b.openDur + b.holdDur) s = 1 + 0.05 * Math.sin(b.age * 22);
+    else s = 1 - easeInCubic((b.age - b.openDur - b.holdDur) / b.closeDur);
+    s = Math.max(0, s);
+    const r = b.maxR * s;
+    if (r < 0.5) return;
+    const gold = b.golden;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    // glow
+    const g = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 2.1);
+    g.addColorStop(0, gold ? 'rgba(255,214,77,0.55)' : 'rgba(160,102,255,0.55)');
+    g.addColorStop(1, gold ? 'rgba(255,214,77,0)' : 'rgba(160,102,255,0)');
+    ctx.fillStyle = g; GFX.circle(ctx, 0, 0, r * 2.1); ctx.fill();
+    // swirl arcs
+    ctx.lineCap = 'round';
+    ctx.save(); ctx.rotate(b.age * 5);
+    ctx.strokeStyle = gold ? 'rgba(255,230,128,0.9)' : 'rgba(199,158,255,0.9)'; ctx.lineWidth = 2.6;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, 0, r * 1.05, i * 2.09, i * 2.09 + 1.1); ctx.stroke(); }
+    ctx.restore();
+    ctx.save(); ctx.rotate(-b.age * 7.5);
+    ctx.strokeStyle = gold ? 'rgba(255,171,46,0.85)' : 'rgba(110,64,224,0.85)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, 0, r * 0.78, i * 2.09 + 0.5, i * 2.09 + 1.5); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = gold ? 'rgb(66,26,2)' : 'rgb(10,4,28)';
+    GFX.circle(ctx, 0, 0, r * 0.62); ctx.fill();
+    ctx.restore();
+  },
+
+  drawBadges(ctx) {
+    const p = this.p, L = this.world.layout;
+    if (this.phase !== 'playing' || !p.visible) return;
+    const cx = p.x + WC.playerWidth / 2;
+    const font = '800 10px "SF Pro Rounded", ui-rounded, system-ui, sans-serif';
+    const sideOffset = (p.x > W - 82) ? -38 : 38;
+
+    if (L.isOceanFloor) {
+      const ratio = clamp(this.breath / WC.oceanMaxBreath, 0, 1);
+      const urgent = this.breath <= 2.8 && !this.refilling;
+      let accent = '#33dbfa';
+      if (this.refilling) accent = '#40e680';
+      else if (this.breath <= 2.5) accent = '#fa5757';
+      else if (this.breath <= 4.5) accent = '#fca633';
+      const by = p.y + WC.playerHeight * 0.62;
+      ctx.save();
+      ctx.translate(cx + sideOffset, by);
+      if (urgent) { const sc = 1 + 0.09 * Math.abs(Math.sin(this.gameTime * 8.5)); ctx.scale(sc, sc); }
+      ctx.fillStyle = urgent ? 'rgba(107,15,20,0.9)' : 'rgba(10,28,51,0.88)';
+      ctx.strokeStyle = accent; ctx.lineWidth = 1.6;
+      GFX.rr(ctx, -22, -12, 44, 24, 7); ctx.fill(); ctx.stroke();
+      GFX.text(ctx, this.breath.toFixed(1) + 's', 0, 3.5, font, urgent ? '#ffc7c7' : '#fff');
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; GFX.rr(ctx, -17, -8, 34, 4, 2); ctx.fill();
+      ctx.fillStyle = accent; GFX.rr(ctx, -17, -8, Math.max(2, 34 * ratio), 4, 2); ctx.fill();
+      ctx.restore();
+    }
+
+    const showGrip = p.state === 'hanging' || p.grip < WC.maxGripDuration - 0.05;
+    if (showGrip) {
+      const ratio = clamp(p.grip / WC.maxGripDuration, 0, 1);
+      const hang = p.state === 'hanging';
+      const urgent = hang && p.grip <= 1.5;
+      let accent = '#59f099';
+      if (!hang) accent = '#59f099';
+      else if (p.grip <= 1.5) accent = '#fa5757';
+      else if (p.grip <= 2.8) accent = '#fcb838';
+      const yOff = L.isOceanFloor ? -26 : 0;
+      const by = Math.min(WC.groundCeilingY - 14, p.y + WC.playerHeight * 0.62 + yOff);
+      ctx.save();
+      ctx.translate(cx + sideOffset, by);
+      if (urgent) { const sc = 1 + 0.09 * Math.abs(Math.sin(this.gameTime * 9.5)); ctx.scale(sc, sc); }
+      ctx.fillStyle = urgent ? 'rgba(107,20,15,0.9)' : 'rgba(13,36,26,0.86)';
+      ctx.strokeStyle = accent; ctx.lineWidth = 1.5;
+      GFX.rr(ctx, -22, -11, 44, 22, 7); ctx.fill(); ctx.stroke();
+      GFX.text(ctx, '✋ ' + p.grip.toFixed(1) + 's', 0, 3.5, font, urgent ? '#ffccbd' : '#fff');
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; GFX.rr(ctx, -17, -7.5, 34, 3.8, 1.9); ctx.fill();
+      ctx.fillStyle = accent; GFX.rr(ctx, -17, -7.5, Math.max(2, 34 * ratio), 3.8, 1.9); ctx.fill();
+      ctx.restore();
+    }
+  },
+});

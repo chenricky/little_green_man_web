@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Little Green Man" />
+  <meta name="theme-color" content="#141926" />
+  <title>Little Green Man</title>
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Control Bar -->
+    <header class="toolbar">
+      <div class="brand">
+        <img src="icon.png" alt="Little Green Man" />
+        <span class="title-text">Little Green Man</span>
+        <span class="mode-badge">Normal</span>
+      </div>
+      <div class="toolbar-actions">
+        <button id="btn-touch" class="tb-btn" type="button" title="Toggle On-Screen Touch Controls">🎮 Touch</button>
+        <button id="btn-lofi" class="tb-btn lofi-on" type="button" title="Toggle Lo-Fi Chill Music">♫ Lo-Fi</button>
+        <button id="btn-mute" class="tb-btn" type="button" title="Mute / Unmute Audio">🔊</button>
+        <button id="btn-pause" class="tb-btn" type="button" title="Pause / Resume (P / Esc)">⏸</button>
+        <button id="btn-restart" class="tb-btn" type="button" title="Restart Floor 1 (R)">↺ Restart</button>
+      </div>
+    </header>
+
+    <!-- Main 16:9 Game Stage -->
+    <main class="stage-wrap">
+      <div class="stage">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Floating Frosted Top HUD -->
+        <div class="hud-top">
+          <div id="pill-score" class="pill">
+            <span>⭐ Score: <span id="hud-score">100</span></span>
+            <span class="pill-sep"></span>
+            <span class="best-tag">👑 <span id="hud-best-score">100</span></span>
+          </div>
+
+          <div id="pill-floor" class="pill floor-pill">
+            <span id="hud-floor" class="floor-num">🪜 Floor 1</span>
+            <span class="pill-sep"></span>
+            <span id="hud-season">🌸 Spring</span>
+          </div>
+
+          <div id="pill-state" class="pill state-pill">ON_GROUND</div>
+
+          <div id="pill-combo" class="pill combo-pill" style="display:none;">
+            <span id="hud-combo-text">🔥 2 Combo</span>
+            <span id="hud-combo-mult" class="combo-mult" style="display:none;"><span>×1.25</span></span>
+          </div>
+        </div>
+
+        <!-- Desktop Keyboard Hints -->
+        <div class="controls-footer">
+          <span><kbd>← →</kbd>/<kbd>A D</kbd> Move</span>
+          <span><kbd>Hold Space</kbd> Jump</span>
+          <span><kbd>2× Space</kbd> Hang &amp; Shimmy</span>
+          <span><kbd>↑</kbd>/<kbd>W</kbd> Stairs</span>
+          <span><kbd>P</kbd> Pause</span>
+          <span><kbd>R</kbd> Restart</span>
+          <span class="gold-tip">· ✿ Golden Flower +15</span>
+        </div>
+
+        <!-- Touch Controls (iPad / Phone / Toggleable) -->
+        <div class="touch-controls" aria-label="Touch Controls">
+          <div class="touch-left">
+            <button id="touch-left" class="t-btn t-dir" type="button" aria-label="Move Left">◀</button>
+            <button id="touch-right" class="t-btn t-dir" type="button" aria-label="Move Right">▶</button>
+          </div>
+          <div class="touch-right">
+            <button id="touch-up" class="t-btn t-climb" type="button" aria-label="Climb Stairs">
+              <span>▲</span>
+              <small>Stairs</small>
+            </button>
+            <button id="touch-jump" class="t-btn t-jump" type="button" aria-label="Jump or Double-Tap to Hang">
+              <span>JUMP</span>
+              <small>2× Hang</small>
+            </button>
+          </div>
+        </div>
+
+        <!-- Start Overlay (unlocks Web Audio cleanly on iPad Safari) -->
+        <div id="overlay-start" class="overlay">
+          <div class="modal-card">
+            <img class="modal-hero-icon" src="icon.png" alt="Little Green Man" />
+            <h1 class="modal-title">Little Green Man</h1>
+            <p class="modal-sub">
+              躲開小紅人與噴發的水火坑、追吃金色小花 +15！<br />
+              連按兩下 <strong>Jump / Space</strong> 可倒掛天花板橫移與換氣。
+            </p>
+            <div class="modal-best">Best: Floor <span id="start-best-floor">1</span> · Score <span id="start-best-score">100</span></div>
+            <div class="modal-actions">
+              <button id="btn-start-play" class="btn-primary" type="button">▶ Tap or Press Space to Play</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pause Overlay -->
+        <div id="overlay-pause" class="overlay hidden">
+          <div class="modal-card">
+            <div class="modal-icon">⏸️</div>
+            <h2 class="modal-title">Paused</h2>
+            <div id="pause-stats" class="modal-stats">Floor 1 • Score: 100</div>
+            <div id="pause-best" class="modal-best">Best: Floor 1 • Score 100</div>
+            <div class="modal-actions">
+              <button id="btn-resume" class="btn-primary" type="button">Resume (P / Esc)</button>
+              <button id="btn-pause-restart" class="btn-secondary" type="button">Restart Floor 1 (R)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pit / Breath Death Overlay -->
+        <div id="overlay-dead" class="overlay hidden">
+          <div id="dead-card" class="modal-card danger-red">
+            <div id="dead-icon" class="modal-icon">⚠️</div>
+            <h2 id="dead-title" class="modal-title">You Fell Into a Pit!</h2>
+            <p id="dead-hint" class="modal-sub" style="display:none;">Hang on the ceiling (2× Jump / Space) to refill your air!</p>
+            <div id="dead-new-best" class="new-best-badge" style="display:none;">👑 NEW BEST SCORE!</div>
+            <div id="dead-stats" class="modal-stats">Floor 1 • Score: 100</div>
+            <div id="dead-best" class="modal-best">Best: Floor 1 • Score 100</div>
+            <div class="modal-actions">
+              <button id="btn-respawn" class="btn-primary" type="button">Respawn Floor 1 (Enter)</button>
+              <button id="btn-dead-restart" class="btn-secondary" type="button">Restart Floor 1 (R)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/level.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/gfx.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/companions.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

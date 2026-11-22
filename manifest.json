@@ -1,0 +1,18 @@
+{
+  "name": "Little Green Man",
+  "short_name": "Green Man",
+  "description": "Cozy 2D platformer with Lo-Fi chill music, seasonal worlds, ocean floors, erupting gaps, and evolving cute companions.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#141926",
+  "theme_color": "#141926",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
