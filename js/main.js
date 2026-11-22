@@ -1,12 +1,11 @@
 'use strict';
-/* Little Green Man (Web) — bootstrap, Retina canvas loop, HUD sync, keyboard & iPad multi-touch controls. */
+/* Little Green Man (Web) — direct landscape start, Retina canvas loop, iPhone/iPad multi-touch & keyboard. */
 
 (function () {
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
   const audio = new SoundEngine();
   const game = new Game(audio);
-  game.syncHud();
 
   /* ---------- Retina Canvas Setup (Y-UP 960x540) ---------- */
   let dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -17,6 +16,11 @@
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
+
+  /* ---------- Prevent Safari Pinch-Zoom & Double-Tap Zoom ---------- */
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
 
   /* ---------- Touch Device Detection & Toggle ---------- */
   const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
@@ -33,10 +37,61 @@
     applyTouchVisibility();
   });
 
-  /* ---------- Audio Unlock Helper ---------- */
+  /* ---------- Landscape Mode Enforcement (iPhone & iPad) ---------- */
+  const overlayRotate = document.getElementById('overlay-rotate');
+  const btnPlayPortrait = document.getElementById('btn-play-portrait');
+  let allowPortrait = false;
+  let pausedByRotate = false;
+
+  function tryLockLandscape() {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      screen.orientation.lock('landscape').catch(() => { /* iOS Safari ignores silently */ });
+    }
+  }
+
+  function updateOrientationState() {
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const shouldPromptRotate = isTouchDevice && isPortrait && !allowPortrait;
+
+    overlayRotate.classList.toggle('hidden', !shouldPromptRotate);
+
+    if (shouldPromptRotate) {
+      if (!game.paused && game.canPause) {
+        pausedByRotate = true;
+        game.setPaused(true);
+      }
+    } else if (pausedByRotate) {
+      pausedByRotate = false;
+      game.setPaused(false);
+    }
+    syncDOM();
+  }
+
+  btnPlayPortrait.addEventListener('click', () => {
+    unlockAudio();
+    allowPortrait = true;
+    updateOrientationState();
+  });
+
+  window.addEventListener('resize', updateOrientationState);
+  window.addEventListener('orientationchange', () => setTimeout(updateOrientationState, 120));
+
+  /* ---------- Silent First-Gesture Web Audio Unlock ---------- */
+  const audioHint = document.getElementById('audio-hint');
+  let audioUnlocked = false;
+
   function unlockAudio() {
     audio.init();
+    if (!audioUnlocked && audio.ctx) {
+      audioUnlocked = true;
+      audioHint.classList.add('hidden');
+      tryLockLandscape();
+    }
   }
+
+  window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+  window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+  window.addEventListener('keydown', unlockAudio, { capture: true });
 
   /* ---------- Toolbar Buttons ---------- */
   const btnLofi = document.getElementById('btn-lofi');
@@ -59,37 +114,44 @@
 
   btnPause.addEventListener('click', () => {
     unlockAudio();
+    pausedByRotate = false;
     game.togglePause();
     syncDOM();
   });
 
   btnRestart.addEventListener('click', () => {
     unlockAudio();
-    if (!game.running) startGame();
-    else game.resetLevel();
+    pausedByRotate = false;
+    game.resetLevel();
     syncDOM();
   });
 
   /* ---------- Overlay Buttons ---------- */
-  const overlayStart = document.getElementById('overlay-start');
   const overlayPause = document.getElementById('overlay-pause');
   const overlayDead = document.getElementById('overlay-dead');
 
-  document.getElementById('start-best-floor').textContent = game.records.bestFloor;
-  document.getElementById('start-best-score').textContent = game.records.bestScore;
-
-  function startGame() {
+  document.getElementById('btn-resume').addEventListener('click', () => {
     unlockAudio();
-    overlayStart.classList.add('hidden');
-    game.start();
+    pausedByRotate = false;
+    game.setPaused(false);
     syncDOM();
-  }
-
-  document.getElementById('btn-start-play').addEventListener('click', startGame);
-  document.getElementById('btn-resume').addEventListener('click', () => { unlockAudio(); game.setPaused(false); syncDOM(); });
-  document.getElementById('btn-pause-restart').addEventListener('click', () => { unlockAudio(); game.resetLevel(); syncDOM(); });
-  document.getElementById('btn-respawn').addEventListener('click', () => { unlockAudio(); game.retryFloor(); syncDOM(); });
-  document.getElementById('btn-dead-restart').addEventListener('click', () => { unlockAudio(); game.resetLevel(); syncDOM(); });
+  });
+  document.getElementById('btn-pause-restart').addEventListener('click', () => {
+    unlockAudio();
+    pausedByRotate = false;
+    game.resetLevel();
+    syncDOM();
+  });
+  document.getElementById('btn-respawn').addEventListener('click', () => {
+    unlockAudio();
+    game.retryFloor();
+    syncDOM();
+  });
+  document.getElementById('btn-dead-restart').addEventListener('click', () => {
+    unlockAudio();
+    game.resetLevel();
+    syncDOM();
+  });
 
   /* ---------- Keyboard Input ---------- */
   const CODE_MAP = {
@@ -106,22 +168,17 @@
     }
     unlockAudio();
 
-    if (!game.running) {
-      if (e.code === 'Space' || e.code === 'Enter') startGame();
-      return;
-    }
-
     if (e.code === 'KeyP' || e.code === 'Escape') {
-      if (!e.repeat) { game.togglePause(); syncDOM(); }
+      if (!e.repeat) { pausedByRotate = false; game.togglePause(); syncDOM(); }
       return;
     }
     if (e.code === 'KeyR') {
-      if (!e.repeat) { game.resetLevel(); syncDOM(); }
+      if (!e.repeat) { pausedByRotate = false; game.resetLevel(); syncDOM(); }
       return;
     }
     if (e.code === 'Enter') {
       if (!e.repeat) {
-        if (game.paused) { game.setPaused(false); syncDOM(); }
+        if (game.paused && !pausedByRotate) { game.setPaused(false); syncDOM(); }
         else if (game.phase === 'pitDead') { game.retryFloor(); syncDOM(); }
       }
       return;
@@ -143,7 +200,6 @@
     function setDown(e) {
       e.preventDefault();
       unlockAudio();
-      if (!game.running) { startGame(); return; }
       if (el.setPointerCapture) {
         try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
       }
@@ -169,6 +225,7 @@
     el.addEventListener('pointerup', setUp);
     el.addEventListener('pointercancel', setUp);
     el.addEventListener('lostpointercapture', setUp);
+    el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
@@ -215,7 +272,7 @@
     const h = game.hud;
     if (!h) return;
 
-    const key = `${h.score}|${h.bestScore}|${h.bestFloor}|${h.floor}|${h.isOcean}|${h.season}|${h.hanging}|${h.combo}|${h.mult}|${h.paused}|${h.dead}|${h.deathReason}|${h.newBest}|${h.scoreBad}|${h.scoreGood}`;
+    const key = `${h.score}|${h.bestScore}|${h.bestFloor}|${h.floor}|${h.isOcean}|${h.season}|${h.hanging}|${h.combo}|${h.mult}|${h.paused}|${pausedByRotate}|${h.dead}|${h.deathReason}|${h.newBest}|${h.scoreBad}|${h.scoreGood}`;
     if (key === lastHudKey) return;
     lastHudKey = key;
 
@@ -251,11 +308,11 @@
 
     btnPause.classList.toggle('paused', h.paused);
     btnPause.textContent = h.paused ? '▶' : '⏸';
-    btnPause.disabled = h.dead || !game.running;
+    btnPause.disabled = h.dead;
 
-    // Pause Overlay
-    overlayPause.classList.toggle('hidden', !h.paused || h.dead);
-    if (h.paused && !h.dead) {
+    // Show manual pause overlay only when paused manually (not when rotate prompt is shown)
+    overlayPause.classList.toggle('hidden', !h.paused || h.dead || pausedByRotate);
+    if (h.paused && !h.dead && !pausedByRotate) {
       elPauseStats.textContent = `Floor ${h.floor}  •  Score: ${h.score}`;
       elPauseBest.textContent = `Best: Floor ${h.bestFloor}  •  Score ${h.bestScore}`;
     }
@@ -292,9 +349,14 @@
       elDeadNewBest.style.display = h.newBest ? 'inline-block' : 'none';
       elDeadStats.textContent = `Floor ${h.floor}  •  Score: ${h.score}`;
       elDeadBest.textContent = `Best: Floor ${h.bestFloor}  •  Score ${h.bestScore}`;
-      btnRespawn.textContent = `Respawn Floor ${h.floor} (Enter)`;
+      btnRespawn.textContent = `Respawn Floor ${h.floor}`;
     }
   }
+
+  /* ---------- Start Directly in Game + Check Orientation ---------- */
+  game.start();
+  updateOrientationState();
+  syncDOM();
 
   /* ---------- Main 60/120fps Loop ---------- */
   let lastTS = 0;
@@ -313,6 +375,5 @@
     requestAnimationFrame(frame);
   }
 
-  syncDOM();
   requestAnimationFrame(frame);
 })();

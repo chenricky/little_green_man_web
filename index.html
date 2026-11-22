@@ -2,8 +2,9 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Little Green Man" />
   <meta name="theme-color" content="#141926" />
@@ -27,7 +28,7 @@
         <button id="btn-lofi" class="tb-btn lofi-on" type="button" title="Toggle Lo-Fi Chill Music">♫ Lo-Fi</button>
         <button id="btn-mute" class="tb-btn" type="button" title="Mute / Unmute Audio">🔊</button>
         <button id="btn-pause" class="tb-btn" type="button" title="Pause / Resume (P / Esc)">⏸</button>
-        <button id="btn-restart" class="tb-btn" type="button" title="Restart Floor 1 (R)">↺ Restart</button>
+        <button id="btn-restart" class="tb-btn" type="button" title="Restart Floor 1 (R)">↺</button>
       </div>
     </header>
 
@@ -39,7 +40,7 @@
         <!-- Floating Frosted Top HUD -->
         <div class="hud-top">
           <div id="pill-score" class="pill">
-            <span>⭐ Score: <span id="hud-score">100</span></span>
+            <span>⭐ <span id="hud-score">100</span></span>
             <span class="pill-sep"></span>
             <span class="best-tag">👑 <span id="hud-best-score">100</span></span>
           </div>
@@ -58,6 +59,9 @@
           </div>
         </div>
 
+        <!-- Subtle Sound Unlock Hint (auto-hides on first tap/key) -->
+        <div id="audio-hint" class="audio-hint">🔊 Tap anywhere to enable Lo-Fi &amp; SFX</div>
+
         <!-- Desktop Keyboard Hints -->
         <div class="controls-footer">
           <span><kbd>← →</kbd>/<kbd>A D</kbd> Move</span>
@@ -69,40 +73,6 @@
           <span class="gold-tip">· ✿ Golden Flower +15</span>
         </div>
 
-        <!-- Touch Controls (iPad / Phone / Toggleable) -->
-        <div class="touch-controls" aria-label="Touch Controls">
-          <div class="touch-left">
-            <button id="touch-left" class="t-btn t-dir" type="button" aria-label="Move Left">◀</button>
-            <button id="touch-right" class="t-btn t-dir" type="button" aria-label="Move Right">▶</button>
-          </div>
-          <div class="touch-right">
-            <button id="touch-up" class="t-btn t-climb" type="button" aria-label="Climb Stairs">
-              <span>▲</span>
-              <small>Stairs</small>
-            </button>
-            <button id="touch-jump" class="t-btn t-jump" type="button" aria-label="Jump or Double-Tap to Hang">
-              <span>JUMP</span>
-              <small>2× Hang</small>
-            </button>
-          </div>
-        </div>
-
-        <!-- Start Overlay (unlocks Web Audio cleanly on iPad Safari) -->
-        <div id="overlay-start" class="overlay">
-          <div class="modal-card">
-            <img class="modal-hero-icon" src="icon.png" alt="Little Green Man" />
-            <h1 class="modal-title">Little Green Man</h1>
-            <p class="modal-sub">
-              躲開小紅人與噴發的水火坑、追吃金色小花 +15！<br />
-              連按兩下 <strong>Jump / Space</strong> 可倒掛天花板橫移與換氣。
-            </p>
-            <div class="modal-best">Best: Floor <span id="start-best-floor">1</span> · Score <span id="start-best-score">100</span></div>
-            <div class="modal-actions">
-              <button id="btn-start-play" class="btn-primary" type="button">▶ Tap or Press Space to Play</button>
-            </div>
-          </div>
-        </div>
-
         <!-- Pause Overlay -->
         <div id="overlay-pause" class="overlay hidden">
           <div class="modal-card">
@@ -111,8 +81,8 @@
             <div id="pause-stats" class="modal-stats">Floor 1 • Score: 100</div>
             <div id="pause-best" class="modal-best">Best: Floor 1 • Score 100</div>
             <div class="modal-actions">
-              <button id="btn-resume" class="btn-primary" type="button">Resume (P / Esc)</button>
-              <button id="btn-pause-restart" class="btn-secondary" type="button">Restart Floor 1 (R)</button>
+              <button id="btn-resume" class="btn-primary" type="button">Resume</button>
+              <button id="btn-pause-restart" class="btn-secondary" type="button">Restart Floor 1</button>
             </div>
           </div>
         </div>
@@ -122,18 +92,46 @@
           <div id="dead-card" class="modal-card danger-red">
             <div id="dead-icon" class="modal-icon">⚠️</div>
             <h2 id="dead-title" class="modal-title">You Fell Into a Pit!</h2>
-            <p id="dead-hint" class="modal-sub" style="display:none;">Hang on the ceiling (2× Jump / Space) to refill your air!</p>
+            <p id="dead-hint" class="modal-sub" style="display:none;">Hang on the ceiling (2× Jump) to refill your air!</p>
             <div id="dead-new-best" class="new-best-badge" style="display:none;">👑 NEW BEST SCORE!</div>
             <div id="dead-stats" class="modal-stats">Floor 1 • Score: 100</div>
             <div id="dead-best" class="modal-best">Best: Floor 1 • Score 100</div>
             <div class="modal-actions">
-              <button id="btn-respawn" class="btn-primary" type="button">Respawn Floor 1 (Enter)</button>
-              <button id="btn-dead-restart" class="btn-secondary" type="button">Restart Floor 1 (R)</button>
+              <button id="btn-respawn" class="btn-primary" type="button">Respawn Floor 1</button>
+              <button id="btn-dead-restart" class="btn-secondary" type="button">Restart Floor 1</button>
             </div>
           </div>
         </div>
       </div>
+
+      <!-- Multi-Touch Controls (overlays stage in landscape; docks cleanly below stage in portrait!) -->
+      <div class="touch-controls" aria-label="Touch Controls">
+        <div class="touch-left">
+          <button id="touch-left" class="t-btn t-dir" type="button" aria-label="Move Left">◀</button>
+          <button id="touch-right" class="t-btn t-dir" type="button" aria-label="Move Right">▶</button>
+        </div>
+        <div class="touch-right">
+          <button id="touch-up" class="t-btn t-climb" type="button" aria-label="Climb Stairs">
+            <span>▲</span>
+            <small>Stairs</small>
+          </button>
+          <button id="touch-jump" class="t-btn t-jump" type="button" aria-label="Jump or Double-Tap to Hang">
+            <span>JUMP</span>
+            <small>2× Hang</small>
+          </button>
+        </div>
+      </div>
     </main>
+  </div>
+
+  <!-- Landscape Prompt Overlay (shown on iPhone / iPad when held vertically) -->
+  <div id="overlay-rotate" class="rotate-overlay hidden">
+    <div class="rotate-card">
+      <div class="rotate-device" aria-hidden="true">📱</div>
+      <h2 class="modal-title">請將裝置橫放遊玩</h2>
+      <p class="modal-sub">Rotate your iPhone or iPad to <strong>Landscape</strong> for the best experience!</p>
+      <button id="btn-play-portrait" class="btn-secondary" type="button">直向繼續遊玩 / Play in Portrait</button>
+    </div>
   </div>
 
   <script src="js/level.js"></script>
