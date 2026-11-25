@@ -104,22 +104,21 @@
         </div>
       </div>
 
-      <!-- Multi-Touch Controls (overlays stage in landscape; docks cleanly below stage in portrait!) -->
+      <!-- Floating Translucent Multi-Touch Controls (mobile / touch devices only) -->
       <div class="touch-controls" aria-label="Touch Controls">
-        <div class="touch-left">
-          <button id="touch-left" class="t-btn t-dir" type="button" aria-label="Move Left">◀</button>
-          <button id="touch-right" class="t-btn t-dir" type="button" aria-label="Move Right">▶</button>
+        <!-- Left hand: 4-way swipe pad (left / right / climb up / climb down) -->
+        <div id="touch-pad" class="t-pad" aria-label="Move and Climb">
+          <span class="t-pad-hint up">▲</span>
+          <span class="t-pad-hint down">▼</span>
+          <span class="t-pad-hint left">◀</span>
+          <span class="t-pad-hint right">▶</span>
+          <span id="touch-knob" class="t-knob"></span>
         </div>
-        <div class="touch-right">
-          <button id="touch-up" class="t-btn t-climb" type="button" aria-label="Climb Stairs">
-            <span>▲</span>
-            <small>Stairs</small>
-          </button>
-          <button id="touch-jump" class="t-btn t-jump" type="button" aria-label="Jump or Double-Tap to Hang">
-            <span>JUMP</span>
-            <small>2× Hang</small>
-          </button>
-        </div>
+        <!-- Right hand: single action button (tap = jump, 2× tap = hang / drop) -->
+        <button id="touch-jump" class="t-action" type="button" aria-label="Jump, or double-tap to hang / drop">
+          <span id="touch-jump-label">JUMP</span>
+          <small id="touch-jump-sub">2× Hang</small>
+        </button>
       </div>
     </main>
   </div>

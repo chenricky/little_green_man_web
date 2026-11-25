@@ -193,46 +193,108 @@
     if (mapped) game.press(mapped, false);
   });
 
-  /* ---------- Multi-Touch Virtual Buttons (Pointer Events) ---------- */
-  function bindTouchButton(el, action) {
-    const activePointers = new Set();
+  /* ---------- Floating Multi-Touch Controls (Pointer Events) ---------- */
+  const PAD_DEADZONE = 14;        // px around the pad centre that registers no direction
+  const PAD_VERTICAL_BIAS = 1.25; // |dy| must exceed |dx| * this to count as up/down (horizontal priority)
 
-    function setDown(e) {
+  // Left hand: one 4-way swipe pad -> left / right / up (climb) / down
+  (function bindSwipePad() {
+    const pad = document.getElementById('touch-pad');
+    const knob = document.getElementById('touch-knob');
+    const hints = {
+      up: pad.querySelector('.t-pad-hint.up'),
+      down: pad.querySelector('.t-pad-hint.down'),
+      left: pad.querySelector('.t-pad-hint.left'),
+      right: pad.querySelector('.t-pad-hint.right'),
+    };
+    let pointerId = null;
+    let dir = null;
+
+    function setDir(next) {
+      if (next !== dir) {
+        if (dir) { game.press(dir, false); hints[dir].classList.remove('on'); }
+        if (next) hints[next].classList.add('on');
+        dir = next;
+      }
+      // Re-assert every move so a held direction survives pause/resume.
+      if (dir) game.press(dir, true);
+    }
+
+    function track(e) {
+      const r = pad.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
+      const maxR = r.width / 2 - 14;
+      const dist = Math.hypot(dx, dy);
+      const k = dist > maxR ? maxR / dist : 1;
+      knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+
+      let next = null;
+      if (dist >= PAD_DEADZONE) {
+        if (Math.abs(dy) > Math.abs(dx) * PAD_VERTICAL_BIAS) next = dy < 0 ? 'up' : 'down';
+        else next = dx < 0 ? 'left' : 'right';
+      }
+      setDir(next);
+    }
+
+    function release(e) {
+      if (e.pointerId !== pointerId) return;
+      pointerId = null;
+      pad.classList.remove('active');
+      knob.style.transform = '';
+      setDir(null);
+    }
+
+    pad.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       unlockAudio();
-      if (el.setPointerCapture) {
-        try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-      }
+      if (pointerId !== null) return;
+      pointerId = e.pointerId;
+      try { pad.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      pad.classList.add('active');
+      track(e);
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== pointerId) return;
+      e.preventDefault();
+      track(e);
+    });
+    pad.addEventListener('pointerup', release);
+    pad.addEventListener('pointercancel', release);
+    pad.addEventListener('lostpointercapture', release);
+    pad.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    pad.addEventListener('contextmenu', (e) => e.preventDefault());
+  })();
+
+  // Right hand: single action button. It feeds the game's existing Space state machine,
+  // which already gives a zero-delay jump on the first tap, hold-to-jump-higher,
+  // and a 300 ms double-tap that hangs (or drops while HANGING) and then resets the timer.
+  const touchJump = document.getElementById('touch-jump');
+  const touchJumpLabel = document.getElementById('touch-jump-label');
+  const touchJumpSub = document.getElementById('touch-jump-sub');
+  (function bindActionButton(el) {
+    const activePointers = new Set();
+    function down(e) {
+      e.preventDefault();
+      unlockAudio();
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
       const wasEmpty = activePointers.size === 0;
       activePointers.add(e.pointerId);
-      if (wasEmpty) {
-        el.classList.add('pressed');
-        game.press(action, true, false);
-      }
+      if (wasEmpty) { el.classList.add('pressed'); game.press('space', true, false); }
     }
-
-    function setUp(e) {
-      e.preventDefault();
+    function up(e) {
       if (!activePointers.has(e.pointerId)) return;
+      e.preventDefault();
       activePointers.delete(e.pointerId);
-      if (activePointers.size === 0) {
-        el.classList.remove('pressed');
-        game.press(action, false, false);
-      }
+      if (activePointers.size === 0) { el.classList.remove('pressed'); game.press('space', false, false); }
     }
-
-    el.addEventListener('pointerdown', setDown);
-    el.addEventListener('pointerup', setUp);
-    el.addEventListener('pointercancel', setUp);
-    el.addEventListener('lostpointercapture', setUp);
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
     el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
-
-  bindTouchButton(document.getElementById('touch-left'), 'left');
-  bindTouchButton(document.getElementById('touch-right'), 'right');
-  bindTouchButton(document.getElementById('touch-up'), 'up');
-  bindTouchButton(document.getElementById('touch-jump'), 'space');
+  })(touchJump);
 
   /* ---------- Auto-Pause on Tab Switch / Window Blur ---------- */
   document.addEventListener('visibilitychange', () => {
@@ -290,6 +352,10 @@
 
     pillState.textContent = h.hanging ? 'HANGING' : 'ON_GROUND';
     pillState.classList.toggle('hanging', h.hanging);
+
+    touchJumpLabel.textContent = h.hanging ? 'DROP' : 'JUMP';
+    touchJumpSub.textContent = h.hanging ? '2× Tap' : '2× Hang';
+    touchJump.classList.toggle('hanging', h.hanging);
 
     if (h.combo >= 2) {
       pillCombo.style.display = 'inline-flex';

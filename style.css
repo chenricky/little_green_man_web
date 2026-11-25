@@ -405,71 +405,109 @@ body.touch-controls-visible .controls-footer { display: none; }
   100%      { transform: rotate(0deg); }
 }
 
-/* ---------- Multi-Touch Controls (iPad & iPhone) ---------- */
+/* ---------- Floating Translucent Touch Controls (mobile only) ---------- */
 .touch-controls {
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
   display: none;
   z-index: 18;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body.touch-controls-visible .touch-controls { display: block; }
 
-.touch-left {
+.t-pad,
+.t-action {
   position: absolute;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  display: flex;
-  gap: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  border-radius: 50%;
   pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  background: rgba(10, 16, 30, 0.22);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  color: rgba(255, 255, 255, 0.85);
+  transition: transform 0.07s ease, background 0.1s ease, border-color 0.1s ease, opacity 0.1s ease;
+  opacity: 0.78;
 }
 
-.touch-right {
+/* Left: 4-way swipe pad */
+.t-pad {
+  left: calc(12px + env(safe-area-inset-left));
+  width: 132px;
+  height: 132px;
+}
+.t-pad.active {
+  opacity: 1;
+  background: rgba(10, 16, 30, 0.34);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.t-pad-hint {
   position: absolute;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
-  pointer-events: auto;
+  font-size: 12px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.34);
+  transition: color 0.08s ease;
+  pointer-events: none;
+}
+.t-pad-hint.up    { top: 8px;    left: 50%; transform: translateX(-50%); }
+.t-pad-hint.down  { bottom: 8px; left: 50%; transform: translateX(-50%); }
+.t-pad-hint.left  { left: 9px;   top: 50%;  transform: translateY(-50%); }
+.t-pad-hint.right { right: 9px;  top: 50%;  transform: translateY(-50%); }
+.t-pad-hint.on    { color: rgba(167, 243, 208, 0.95); }
+
+.t-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  margin: -25px 0 0 -25px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+  will-change: transform;
+}
+.t-pad.active .t-knob {
+  background: rgba(52, 211, 153, 0.38);
+  border-color: rgba(167, 243, 208, 0.8);
 }
 
-.t-btn {
+/* Right: single action button */
+.t-action {
+  right: calc(16px + env(safe-area-inset-right));
+  width: 96px;
+  height: 96px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.30);
-  background: rgba(15, 23, 41, 0.46);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  color: rgba(255, 255, 255, 0.94);
   font-family: inherit;
   font-weight: 800;
-  touch-action: none;
-  transition: transform 0.06s ease, background 0.08s ease, border-color 0.08s ease;
+  font-size: 15px;
+  line-height: 1.1;
+  padding: 0;
+  background: rgba(52, 211, 153, 0.2);
+  border-color: rgba(167, 243, 208, 0.5);
 }
-
-.t-dir { width: 68px; height: 68px; font-size: 24px; }
-.t-climb { width: 60px; height: 60px; font-size: 18px; }
-.t-climb small { font-size: 9px; font-weight: 700; opacity: 0.85; margin-top: 1px; }
-.t-jump {
-  width: 84px;
-  height: 84px;
-  background: rgba(52, 211, 153, 0.34);
-  border-color: rgba(110, 231, 183, 0.74);
-  font-size: 14px;
-  line-height: 1.15;
+.t-action small { font-size: 9.5px; font-weight: 700; opacity: 0.8; margin-top: 3px; }
+.t-action.hanging {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(253, 230, 138, 0.6);
 }
-.t-jump small { font-size: 9.5px; font-weight: 700; opacity: 0.9; margin-top: 2px; }
-
-.t-btn.pressed {
-  transform: scale(0.91);
-  background: rgba(52, 211, 153, 0.65);
-  border-color: #a7f3d0;
+.t-action.pressed {
+  opacity: 1;
+  transform: scale(0.92);
+  background: rgba(52, 211, 153, 0.42);
 }
+.t-action.hanging.pressed { background: rgba(251, 191, 36, 0.42); }
 
 /* ---------- iPhone Landscape Optimization (short viewport height) ---------- */
 @media (orientation: landscape) and (max-height: 520px) {
@@ -498,11 +536,9 @@ body.touch-controls-visible .touch-controls { display: block; }
   .state-pill { font-size: 9.5px; padding: 2.5px 6px; }
   .audio-hint { top: 6px; right: 8px; font-size: 10px; padding: 3px 8px; }
 
-  .touch-left { left: 10px; bottom: 8px; gap: 10px; }
-  .touch-right { right: 10px; bottom: 8px; gap: 10px; }
-  .t-dir { width: 58px; height: 58px; font-size: 20px; }
-  .t-climb { width: 52px; height: 52px; font-size: 16px; }
-  .t-jump { width: 72px; height: 72px; font-size: 12.5px; }
+  .t-pad { width: 116px; height: 116px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .t-knob { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+  .t-action { width: 84px; height: 84px; font-size: 13.5px; bottom: calc(10px + env(safe-area-inset-bottom)); }
 
   .modal-card { padding: 14px 18px; gap: 5px; }
   .modal-icon { font-size: 24px; }
@@ -521,21 +557,6 @@ body.touch-controls-visible .touch-controls { display: block; }
     max-width: 100%;
     width: 100%;
   }
-  body.touch-controls-visible .touch-controls {
-    position: relative;
-    inset: auto;
-    width: 100%;
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 12px 12px;
-    pointer-events: auto;
-  }
-  .touch-left, .touch-right {
-    position: static;
-  }
-  .t-dir { width: 64px; height: 64px; font-size: 22px; }
-  .t-climb { width: 56px; height: 56px; font-size: 17px; }
-  .t-jump { width: 80px; height: 80px; font-size: 13.5px; }
+  .t-pad { bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .t-action { bottom: calc(44px + env(safe-area-inset-bottom)); }
 }
