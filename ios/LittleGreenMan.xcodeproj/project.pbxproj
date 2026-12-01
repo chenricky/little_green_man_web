@@ -199,7 +199,7 @@
 				AA0000070000000000000001 /* GameEngine+World.swift in Sources */,
 				AA0000080000000000000001 /* GameEngine+Companions.swift in Sources */,
 				AA0000090000000000000001 /* GFX.swift in Sources */,
-				AA00001000000000000001 /* GameRenderer.swift in Sources */,
+				AA0000100000000000000001 /* GameRenderer.swift in Sources */,
 				AA0000110000000000000001 /* GameCanvasView.swift in Sources */,
 				AA0000120000000000000001 /* ContentView.swift in Sources */,
 				AA0000130000000000000001 /* HUDView.swift in Sources */,
@@ -306,7 +306,7 @@
 		FF0000010000000000000001 /* Build configuration list for PBXProject "LittleGreenMan" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				FF00001000000000000001 /* Debug */,
+				FF0000100000000000000001 /* Debug */,
 				FF0000110000000000000001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
