@@ -476,8 +476,9 @@ class Game {
       p.y += p.vy * dt;
     }
     if (p.dyingT >= 0.68) {
-      this.phase = 'pitDead';
+      // No game-over window: save the record (via syncHud) and drop a fresh little green man in right away.
       this.syncHud();
+      this.retryFloor();
     }
   }
 

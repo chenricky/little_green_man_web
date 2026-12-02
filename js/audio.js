@@ -30,9 +30,18 @@ class SoundEngine {
       if (this.ctx.state === 'suspended') this.ctx.resume();
       return;
     }
+    if (this._ac) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    const ctx = this.ctx = new AC();
+    // Create + resume the context inside the user gesture, but build the (heavy) node graph and noise
+    // buffers in the next task so the first key press / tap is not blocked (INP).
+    const ac = this._ac = new AC();
+    if (ac.state === 'suspended') ac.resume();
+    setTimeout(() => this._buildGraph(ac), 0);
+  }
+
+  _buildGraph(ac) {
+    const ctx = this.ctx = ac;
 
     this.master = ctx.createGain();
     this.master.gain.value = 0.85;

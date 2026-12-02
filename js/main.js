@@ -83,7 +83,7 @@
 
   function unlockAudio() {
     audio.init();
-    if (!audioUnlocked && audio.ctx) {
+    if (!audioUnlocked && (audio.ctx || audio._ac)) {
       audioUnlocked = true;
       audioHint.classList.add('hidden');
       tryLockLandscape();

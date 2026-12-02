@@ -72,9 +72,10 @@ Object.assign(Game.prototype, {
     const L = world.layout;
     const g = new THREE.Group();
     const sc = SEASONS[L.isOceanFloor ? 'summer' : L.season];
-    const top = new THREE.MeshStandardMaterial({ color: col(sc.turfMid), roughness: 0.85 });
-    const topLight = new THREE.MeshStandardMaterial({ color: col(sc.turfTop), roughness: 0.8 });
-    const soil = new THREE.MeshStandardMaterial({ color: L.isOceanFloor ? col('rgb(214,186,128)') : col('rgb(120,78,44)'), roughness: 0.95 });
+    const oc = L.isOceanFloor;
+    const top = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(232,200,134)') : col(sc.turfMid), roughness: 0.9 });
+    const topLight = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(244,218,160)') : col(sc.turfTop), roughness: 0.85 });
+    const soil = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(184,146,92)') : col('rgb(120,78,44)'), roughness: 0.95 });
     const soilDark = new THREE.MeshStandardMaterial({ color: col('rgb(84,52,28)'), roughness: 1 });
     const plank = new THREE.MeshStandardMaterial({ color: col('rgb(150,102,56)'), roughness: 0.8 });
 
@@ -130,7 +131,7 @@ Object.assign(Game.prototype, {
     for (const s of L.stones) {
       const m = new THREE.Mesh(
         new THREE.DodecahedronGeometry(1, 0),
-        new THREE.MeshStandardMaterial({ color: col('rgb(120,134,160)'), roughness: 0.55, flatShading: true })
+        new THREE.MeshStandardMaterial({ color: L.isOceanFloor ? col('rgb(88,128,182)') : col('rgb(120,134,160)'), roughness: 0.55, flatShading: true })
       );
       m.scale.set(s.width / 2, s.height / 2 + 2, s.width * 0.55);
       m.position.set(s.x + s.width / 2, s.y + s.height / 2 - 2, 0);
@@ -183,28 +184,14 @@ Object.assign(Game.prototype, {
     g.add(flag);
     world._flag3 = flag;
 
-    // Ocean volume + fish
-    if (L.isOceanFloor) {
-      const vol = new THREE.Mesh(
-        new THREE.BoxGeometry(W + 2 * EXT, WC.oceanWaterY - WC.groundY, D3.depth),
-        new THREE.MeshStandardMaterial({ color: col('rgb(30,150,220)'), transparent: true, opacity: 0.30, roughness: 0.1, depthWrite: false })
-      );
-      vol.position.set(W / 2, (WC.oceanWaterY + WC.groundY) / 2, 0);
-      vol.renderOrder = 5;
-      g.add(vol);
-      world._fish3 = world.fish.map((f) => {
-        const fm = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: f.tint.replace(/rgba\((\d+),(\d+),(\d+),[^)]+\)/, 'rgb($1,$2,$3)') }));
-        fm.scale.set(9 * f.scale, 4.75 * f.scale, 4 * f.scale);
-        g.add(fm);
-        return fm;
-      });
-    }
+    // Ocean: tinted water volume, rippling surface, god rays, floor caustics, bubbles and proper fish
+    if (L.isOceanFloor) this.buildOcean3D(world, g, EXT);
 
     // Grass blades (instanced cones)
     if (world.blades.length) {
       const cone = new THREE.ConeGeometry(1.8, 1, 5);
       cone.translate(0, 0.5, 0);
-      const inst = new THREE.InstancedMesh(cone, new THREE.MeshStandardMaterial({ color: col(sc.turfTop), roughness: 0.8 }), world.blades.length);
+      const inst = new THREE.InstancedMesh(cone, new THREE.MeshStandardMaterial({ color: L.isOceanFloor ? col('rgb(30,190,158)') : col(sc.turfTop), roughness: 0.8 }), world.blades.length);
       inst.castShadow = false;
       world.blades.forEach((b, i) => { b.z3 = ((i * 53) % 150) - 72; });
       g.add(inst);
@@ -226,6 +213,204 @@ Object.assign(Game.prototype, {
       inst.setMatrixAt(i, o.matrix);
     });
     inst.instanceMatrix.needsUpdate = true;
+  },
+
+
+  /* ---------------- Ocean floor ---------------- */
+  oceanTextures() {
+    if (this._oceanTex) return this._oceanTex;
+    const grad = (stops, w = 4, h = 256) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); const gr = x.createLinearGradient(0, 0, 0, h);
+      stops.forEach(([p, col]) => gr.addColorStop(p, col));
+      x.fillStyle = gr; x.fillRect(0, 0, w, h);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    };
+    // caustics: sum of crossing sine ridges -> bright net pattern, tileable
+    const cs = 256, cc = document.createElement('canvas'); cc.width = cc.height = cs;
+    const cx = cc.getContext('2d'), img = cx.createImageData(cs, cs);
+    const TAU = Math.PI * 2;
+    for (let y = 0; y < cs; y++) for (let x = 0; x < cs; x++) {
+      const u = x / cs * TAU, v = y / cs * TAU;
+      let a = Math.sin(u * 2 + Math.sin(v * 3) * 1.3) + Math.sin(v * 2 + Math.sin(u * 3 + 1) * 1.3) + Math.sin((u + v) * 2 + Math.sin(u - v) * 1.1);
+      a = 1 - Math.abs(a) / 3;               // ridge lines
+      a = Math.pow(Math.max(0, a), 5.5);
+      const i = (y * cs + x) * 4;
+      img.data[i] = 200; img.data[i + 1] = 245; img.data[i + 2] = 255; img.data[i + 3] = Math.min(255, a * 330);
+    }
+    cx.putImageData(img, 0, 0);
+    const caustic = new THREE.CanvasTexture(cc); caustic.wrapS = caustic.wrapT = THREE.RepeatWrapping; caustic.colorSpace = THREE.SRGBColorSpace;
+    // soft round sprite for bubbles
+    const bc = document.createElement('canvas'); bc.width = bc.height = 32;
+    const bx = bc.getContext('2d');
+    bx.strokeStyle = 'rgba(255,255,255,0.95)'; bx.lineWidth = 2.4; bx.beginPath(); bx.arc(16, 16, 11, 0, TAU); bx.stroke();
+    bx.fillStyle = 'rgba(255,255,255,0.25)'; bx.beginPath(); bx.arc(16, 16, 10, 0, TAU); bx.fill();
+    bx.fillStyle = 'rgba(255,255,255,0.9)'; bx.beginPath(); bx.arc(12, 12, 2.6, 0, TAU); bx.fill();
+    const bubble = new THREE.CanvasTexture(bc);
+    // god-ray: horizontal soft falloff + fade with depth
+    const rc = document.createElement('canvas'); rc.width = 64; rc.height = 128;
+    const rx = rc.getContext('2d'); const rg = rx.createLinearGradient(0, 0, 0, 128);
+    rg.addColorStop(0, 'rgba(255,255,255,0.9)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    rx.fillStyle = rg; rx.fillRect(0, 0, 64, 128);
+    rx.globalCompositeOperation = 'destination-in';
+    const rh = rx.createLinearGradient(0, 0, 64, 0);
+    rh.addColorStop(0, 'rgba(0,0,0,0)'); rh.addColorStop(0.5, 'rgba(0,0,0,1)'); rh.addColorStop(1, 'rgba(0,0,0,0)');
+    rx.fillStyle = rh; rx.fillRect(0, 0, 64, 128);
+    const ray = new THREE.CanvasTexture(rc);
+    this._oceanTex = {
+      back: grad([[0, 'rgba(64,205,240,0.50)'], [0.5, 'rgba(24,140,215,0.66)'], [1, 'rgba(8,80,160,0.82)']]),
+      veil: grad([[0, 'rgba(70,210,245,0.14)'], [0.5, 'rgba(30,150,225,0.24)'], [1, 'rgba(10,92,163,0.40)']]),
+      caustic, bubble, ray,
+    };
+    return this._oceanTex;
+  },
+
+  buildOcean3D(world, g, EXT) {
+    const TX = this.oceanTextures();
+    const y0 = WC.groundY, y1 = WC.oceanWaterY, hgt = y1 - y0, xw = W + 2 * EXT, Dp = D3.depth;
+    const O = world._ocean3 = {};
+
+    // Back wall (tints scenery seen through the water) + front veil (tints characters standing in it)
+    const wallMat = (tex, order) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(xw, hgt + 260), wallMat(TX.back));
+    back.position.set(W / 2, y0 + (hgt + 260) / 2 - 130 + 130 - 130, -Dp / 2 - 4);
+    back.position.y = y0 + hgt / 2 - 10 + 0;
+    back.scale.y = 1;
+    back.geometry = new THREE.PlaneGeometry(xw, hgt + 8);
+    back.position.y = y0 + hgt / 2 + 4;
+    back.renderOrder = 1;
+    g.add(back);
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(xw, hgt), wallMat(TX.veil));
+    veil.position.set(W / 2, y0 + hgt / 2, Dp / 2 + 2);
+    veil.renderOrder = 8;
+    g.add(veil);
+    // Side-view volume sides so the water reads as a body, not a sheet
+    const sideM = new THREE.MeshBasicMaterial({ color: col('rgb(20,120,210)'), transparent: true, opacity: 0.10, depthWrite: false, fog: false });
+    const vol = new THREE.Mesh(new THREE.BoxGeometry(xw, hgt, Dp), sideM);
+    vol.position.set(W / 2, y0 + hgt / 2, 0);
+    vol.renderOrder = 2;
+    g.add(vol);
+
+    // Rippling surface
+    const segX = 220, segZ = 10;
+    const sg = new THREE.PlaneGeometry(xw, Dp, segX, segZ);
+    sg.rotateX(-Math.PI / 2);
+    const sm = new THREE.MeshPhysicalMaterial({ color: col('rgb(110,220,250)'), transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide, depthWrite: false });
+    const surf = new THREE.Mesh(sg, sm);
+    surf.position.set(W / 2, y1, 0);
+    surf.renderOrder = 9;
+    O.surf = surf; O.surfBase = Float32Array.from(sg.attributes.position.array);
+    g.add(surf);
+    // bright foam line along the front edge of the surface
+    const foam = new THREE.Mesh(new THREE.PlaneGeometry(xw, 2.6, segX, 1), new THREE.MeshBasicMaterial({ color: 0xf2fdff, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
+    foam.position.set(W / 2, y1, Dp / 2 - 0.5);
+    foam.renderOrder = 10;
+    O.foam = foam; O.foamBase = Float32Array.from(foam.geometry.attributes.position.array);
+    g.add(foam);
+
+    // God rays
+    O.rays = [];
+    for (let i = 0; i < 7; i++) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(46 + (i % 3) * 18, hgt * 1.02), new THREE.MeshBasicMaterial({ map: TX.ray, color: 0xd8f8ff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      m.position.set(60 + i * 150, y0 + hgt / 2, -30 + (i % 3) * 18);
+      m.rotation.z = 0.28;
+      m.renderOrder = 3;
+      g.add(m);
+      O.rays.push(m);
+    }
+
+    // Caustics on the sea floor (two layers drifting in opposite directions)
+    O.caus = [];
+    for (let i = 0; i < 2; i++) {
+      const tex = TX.caustic.clone(); tex.needsUpdate = true; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(xw / 220, Dp / 220);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(xw, Dp), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.17 - i * 0.06, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(W / 2, y0 + 0.5 + i * 0.2, 0);
+      m.renderOrder = 4;
+      g.add(m);
+      O.caus.push(m);
+    }
+
+    // Bubbles
+    const N = 70, pos = new Float32Array(N * 3);
+    O.bub = { N, seed: [], mesh: null };
+    for (let i = 0; i < N; i++) {
+      O.bub.seed.push({ x: Math.random() * W, ph: Math.random() * 40, sp: 14 + Math.random() * 26, sw: Math.random() * 6.28, z: (Math.random() - 0.5) * 120 });
+    }
+    const bgeo = new THREE.BufferGeometry();
+    bgeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const bm = new THREE.Points(bgeo, new THREE.PointsMaterial({ map: TX.bubble, size: 7, sizeAttenuation: false, transparent: true, depthWrite: false, opacity: 0.8, fog: false }));
+    bm.frustumCulled = false; bm.renderOrder = 7;
+    O.bub.mesh = bm; g.add(bm);
+
+    // Fish: body + tail + dorsal fin + eye
+    O.fish = world.fish.map((f, i) => {
+      const base = f.tint.replace(/rgba\((\d+),(\d+),(\d+),[^)]+\)/, 'rgb($1,$2,$3)');
+      const fg = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: col(base), roughness: 0.35, emissive: col(base), emissiveIntensity: 0.35 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), mat); body.scale.set(9, 4.8, 3.2);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 3), mat); tail.rotation.z = Math.PI / 2; tail.scale.set(5.2, 8, 0.8); tail.position.x = -10;
+      const tailPivot = new THREE.Group(); tailPivot.position.x = -6; tailPivot.add(tail); tail.position.x = -4.6;
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 3), mat); fin.scale.set(4.5, 4, 0.6); fin.position.set(-1, 4.6, 0);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); eye.scale.setScalar(1.35); eye.position.set(5.2, 1.3, 2.4);
+      const pup = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0x10182c })); pup.scale.setScalar(0.65); pup.position.set(5.9, 1.3, 3.1);
+      fg.add(body, tailPivot, fin, eye, pup);
+      fg.scale.setScalar(f.scale);
+      fg.userData = { tailPivot, z: ((i * 37) % 100) - 50 };
+      g.add(fg);
+      return fg;
+    });
+  },
+
+  update3DOcean(w, t) {
+    const O = w._ocean3, baseY = WC.oceanWaterY;
+    const off = this.oceanWave.offsets, n = this.oceanWave.count;
+    const waveAt = (x) => {
+      const u = clamp(x / W, 0, 1) * (n - 1), i = Math.floor(u), k = u - i;
+      const a = off[i] || 0, b = off[Math.min(n - 1, i + 1)] || 0;
+      return a + (b - a) * k;
+    };
+    const hgt = (x, z) => Math.sin(x * 0.045 + t * 2.6 + z * 0.03) * 2.1 + Math.cos(x * 0.019 - t * 1.5 + z * 0.05) * 1.5 + Math.sin(x * 0.11 + t * 4.1) * 0.7 + waveAt(x);
+    // surface
+    const sp = O.surf.geometry.attributes.position, sb = O.surfBase;
+    for (let i = 0; i < sp.count; i++) {
+      const x = sb[i * 3] + W / 2, z = sb[i * 3 + 2];
+      sp.setY(i, hgt(x, z));
+    }
+    sp.needsUpdate = true;
+    O.surf.geometry.computeVertexNormals();
+    // foam line follows the front edge
+    const fp = O.foam.geometry.attributes.position, fb = O.foamBase;
+    for (let i = 0; i < fp.count; i++) {
+      const x = fb[i * 3] + W / 2;
+      fp.setY(i, fb[i * 3 + 1] + hgt(x, D3.depth / 2) + 0.4);
+    }
+    fp.needsUpdate = true;
+    // rays sway + pulse
+    O.rays.forEach((m, i) => {
+      m.material.opacity = 0.12 + 0.1 * (0.5 + 0.5 * Math.sin(t * 0.9 + i * 1.7));
+      m.position.x = 60 + i * 150 + Math.sin(t * 0.35 + i) * 26;
+      m.rotation.z = 0.28 + Math.sin(t * 0.4 + i * 2.1) * 0.05;
+    });
+    // caustics drift
+    O.caus[0].material.map.offset.set(t * 0.012, t * 0.007);
+    O.caus[1].material.map.offset.set(-t * 0.009, t * 0.011 + 0.4);
+    // bubbles
+    const bp = O.bub.mesh.geometry.attributes.position, span = baseY - WC.groundY;
+    O.bub.seed.forEach((b, i) => {
+      const life = ((t * b.sp + b.ph * 8) % span);
+      bp.setXYZ(i, b.x + Math.sin(t * 1.6 + b.sw) * 4, WC.groundY + 4 + life, b.z);
+    });
+    bp.needsUpdate = true;
+    // fish
+    w.fish.forEach((fi, i) => {
+      const fg = O.fish[i];
+      fg.position.set(fi.x, fi.baseY + Math.sin(t * 2.2 + fi.phase) * 4.5, fg.userData.z);
+      fg.rotation.y = fi.dir < 0 ? Math.PI : 0;
+      fg.rotation.z = Math.sin(t * 2.2 + fi.phase) * 0.08;
+      fg.userData.tailPivot.rotation.y = Math.sin(t * 10.5 + fi.phase) * 0.55;
+    });
   },
 
   /* ---------------- Sky / far scenery ---------------- */
@@ -612,7 +797,7 @@ Object.assign(Game.prototype, {
         f.geometry.computeVertexNormals();
       }
       this.update3DBlades(w);
-      if (w._fish3) w.fish.forEach((fi, i) => { const fm = w._fish3[i]; fm.position.set(fi.x, fi.baseY + Math.sin(t * 2.2 + fi.phase) * 4.5, ((i * 37) % 110) - 55); fm.rotation.y = fi.dir < 0 ? Math.PI : 0; });
+      if (w._ocean3) this.update3DOcean(w, t);
     };
     if (tr && tr.t < WC.transSinkDur + WC.transDropDur) {
       place(tr.oldWorld, oyOld);
