@@ -909,9 +909,12 @@ Object.assign(Game.prototype, {
       if (this.refilling) accent = '#40e680';
       else if (this.breath <= 2.5) accent = '#fa5757';
       else if (this.breath <= 4.5) accent = '#fca633';
-      const by = p.y + WC.playerHeight * 0.62;
+      // Above the head (not beside it) so the timers never cover the character or its buddies
+      const by = Math.min(WC.groundCeilingY - 16, p.y + WC.playerHeight + 22);
       ctx.save();
-      ctx.translate(cx + sideOffset, by);
+      ctx.translate(cx, by);
+      ctx.globalAlpha *= 0.9;
+      ctx.scale(0.9, 0.9);
       if (urgent) { const sc = 1 + 0.09 * Math.abs(Math.sin(this.gameTime * 8.5)); ctx.scale(sc, sc); }
       ctx.fillStyle = urgent ? 'rgba(107,15,20,0.9)' : 'rgba(10,28,51,0.88)';
       ctx.strokeStyle = accent; ctx.lineWidth = 1.6;
@@ -931,10 +934,12 @@ Object.assign(Game.prototype, {
       if (!hang) accent = '#59f099';
       else if (p.grip <= 1.5) accent = '#fa5757';
       else if (p.grip <= 2.8) accent = '#fcb838';
-      const yOff = L.isOceanFloor ? -26 : 0;
-      const by = Math.min(WC.groundCeilingY - 14, p.y + WC.playerHeight * 0.62 + yOff);
+      const oc = L.isOceanFloor;
+      const by = oc ? Math.min(WC.groundCeilingY - 16, p.y + WC.playerHeight + 48)
+                    : Math.min(WC.groundCeilingY - 14, p.y + WC.playerHeight * 0.62);
       ctx.save();
-      ctx.translate(cx + sideOffset, by);
+      ctx.translate(cx + (oc ? 0 : sideOffset), by);
+      if (oc) { ctx.globalAlpha *= 0.9; ctx.scale(0.9, 0.9); }
       if (urgent) { const sc = 1 + 0.09 * Math.abs(Math.sin(this.gameTime * 9.5)); ctx.scale(sc, sc); }
       ctx.fillStyle = urgent ? 'rgba(107,20,15,0.9)' : 'rgba(13,36,26,0.86)';
       ctx.strokeStyle = accent; ctx.lineWidth = 1.5;
