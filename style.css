@@ -592,3 +592,25 @@ body.touch-controls-visible .touch-controls { display: block; }
   .t-pad { bottom: calc(28px + env(safe-area-inset-bottom)); }
   .t-action { bottom: calc(44px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- Touch devices: toolbar must always be tappable ---------- */
+/* The full-screen "rotate your device" overlay used to sit on top of the toolbar and swallow every tap. */
+.toolbar { position: relative; z-index: 60; }
+.tb-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+@media (pointer: coarse) {
+  .tb-btn { height: 34px; min-width: 38px; padding: 0 11px; font-size: 13px; border-radius: 9px; }
+  .toolbar { gap: 6px; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  .tb-btn { height: 32px; min-width: 36px; padding: 0 9px; font-size: 12px; }
+  .toolbar { padding: 3px 10px; }
+  .stage { max-width: calc((100dvh - 46px) * 16 / 9); }
+}
+.tb-btn { white-space: nowrap; flex-shrink: 0; }
+@media (pointer: coarse) and (max-width: 440px) {
+  .tb-btn { padding: 0 8px; min-width: 34px; font-size: 12px; }
+  .toolbar { padding: 6px 8px; gap: 4px; }
+  .toolbar-actions { gap: 4px; }
+  .brand img { width: 34px; height: 34px; }
+}
