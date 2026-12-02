@@ -13,6 +13,7 @@
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = W * dpr;
     canvas.height = H * dpr;
+    if (game.t3) game.resize3D(dpr);
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
@@ -99,15 +100,25 @@
   const btnPause = document.getElementById('btn-pause');
   const btnRestart = document.getElementById('btn-restart');
 
-  const btn25 = document.getElementById('btn-25d');
-  let saved25 = '1';
-  try { saved25 = localStorage.getItem('lgm-25d') || '1'; } catch (e) {}
-  game.mode25 = saved25 !== '0';
-  btn25.classList.toggle('lofi-on', game.mode25);
-  btn25.addEventListener('click', () => {
-    game.mode25 = !game.mode25;
-    btn25.classList.toggle('lofi-on', game.mode25);
-    try { localStorage.setItem('lgm-25d', game.mode25 ? '1' : '0'); } catch (e) {}
+  const btn3d = document.getElementById('btn-3d');
+  const glCanvas = document.getElementById('gl-canvas');
+  function set3D(on) {
+    if (on && !game.t3) {
+      try {
+        if (typeof THREE === 'undefined') throw new Error('three.js missing');
+        game.init3D(glCanvas, dpr);
+      } catch (err) { console.warn('3D unavailable, using 2D', err); on = false; }
+    }
+    game.mode3d = on;
+    glCanvas.style.display = on ? 'block' : 'none';
+    btn3d.classList.toggle('lofi-on', on);
+  }
+  let saved3d = '1';
+  try { saved3d = localStorage.getItem('lgm-3d') || '1'; } catch (e) {}
+  set3D(saved3d !== '0');
+  btn3d.addEventListener('click', () => {
+    set3D(!game.mode3d);
+    try { localStorage.setItem('lgm-3d', game.mode3d ? '1' : '0'); } catch (e) {}
   });
 
   btnLofi.addEventListener('click', () => {
@@ -446,8 +457,12 @@
     syncDOM();
 
     // Render world in Y-UP 960x540 space scaled cleanly by dpr
-    ctx.setTransform(dpr, 0, 0, -dpr, 0, H * dpr);
-    game.draw(ctx);
+    if (game.mode3d && game.t3) {
+      game.draw3D(ctx, dpr);
+    } else {
+      ctx.setTransform(dpr, 0, 0, -dpr, 0, H * dpr);
+      game.draw(ctx);
+    }
 
     requestAnimationFrame(frame);
   }

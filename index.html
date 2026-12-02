@@ -24,7 +24,7 @@
         <span class="mode-badge">Normal</span>
       </div>
       <div class="toolbar-actions">
-        <button id="btn-25d" class="tb-btn lofi-on" type="button" title="Toggle 2.5D depth view">🧊 2.5D</button>
+        <button id="btn-3d" class="tb-btn lofi-on" type="button" title="Toggle 3D view">🧊 3D</button>
         <button id="btn-touch" class="tb-btn" type="button" title="Toggle On-Screen Touch Controls">🎮 Touch</button>
         <button id="btn-lofi" class="tb-btn lofi-on" type="button" title="Toggle Lo-Fi Chill Music">♫ Lo-Fi</button>
         <button id="btn-mute" class="tb-btn" type="button" title="Mute / Unmute Audio">🔊</button>
@@ -36,6 +36,7 @@
     <!-- Main 16:9 Game Stage -->
     <main class="stage-wrap">
       <div class="stage">
+        <canvas id="gl-canvas"></canvas>
         <canvas id="game-canvas"></canvas>
 
         <!-- Floating Frosted Top HUD -->
@@ -140,7 +141,9 @@
   <script src="js/game.js"></script>
   <script src="js/world.js"></script>
   <script src="js/companions.js"></script>
+  <script src="vendor/three.min.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/render3d.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
