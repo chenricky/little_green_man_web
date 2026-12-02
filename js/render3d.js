@@ -301,10 +301,13 @@ Object.assign(Game.prototype, {
     const inner = new THREE.Group();   // lean/rotate here
     root.add(inner);
     const mats = [];
-    const std = (c, extra = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color: col(c), roughness: 0.38, metalness: 0.02 }, extra)); mats.push(m); return m; };
+    const std = (c, extra = {}) => { const m = new THREE.MeshPhysicalMaterial(Object.assign({ color: col(c), roughness: 0.42, metalness: 0.0, clearcoat: 0.55, clearcoatRoughness: 0.28 }, extra)); mats.push(m); return m; };
+    const outlineMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke), side: THREE.BackSide });
+    const outline = (mesh, k) => { const o = new THREE.Mesh(mesh.geometry, outlineMat); o.scale.setScalar(k); mesh.add(o); return o; };
     const bodyMat = std(top);
-    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), bodyMat);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), bodyMat);
     body.castShadow = true;
+    outline(body, 1.055);
     inner.add(body);
     // belly tint
     const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), std(bot));
@@ -317,31 +320,36 @@ Object.assign(Game.prototype, {
     const eyeSides = [];
     for (const sx of [-1, 1]) {
       const e = new THREE.Group();
-      const ew = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), eyeW);
-      const pu = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 10), pupM);
-      pu.position.z = 0.55;
-      e.add(ew, pu);
-      e.position.set(sx * w * 0.2, h * 0.07, w * 0.43);
-      e.scale.setScalar(w * 0.115 * eyeScale);
+      const ew = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), eyeW);
+      const pu = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), pupM);
+      pu.position.set(sx * -0.04, -0.02, 0.5);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      hl.position.set(pu.position.x - 0.18, 0.2, 1.0);
+      const ring = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), outlineMat);
+      ring.scale.setScalar(1.12);
+      e.add(ring, ew, pu, hl);
+      e.position.set(sx * w * 0.21, h * 0.05, w * 0.44);
+      e.scale.setScalar(w * 0.145 * eyeScale);
       eyes.add(e);
       eyeSides.push(e);
     }
     inner.add(eyes);
-    const cheekM = new THREE.MeshBasicMaterial({ color: 0xff8c9e, transparent: true, opacity: 0.6 });
+    const cheekM = new THREE.MeshBasicMaterial({ color: 0xff8c9e, transparent: true, opacity: 0.8 });
     for (const sx of [-1, 1]) {
       const c = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), cheekM);
-      c.scale.set(w * 0.09, w * 0.055, 0.6);
-      c.position.set(sx * w * 0.3, -h * 0.1, w * 0.41);
-      inner.add(c);
+      c.scale.set(w * 0.1, w * 0.06, 0.7);
+      c.position.set(sx * w * 0.32, -h * 0.1, w * 0.4);
+      eyes.add(c);
     }
-    const mouth = new THREE.Mesh(new THREE.TorusGeometry(w * 0.07, w * 0.016, 6, 12, Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke) }));
-    mouth.rotation.z = Math.PI; mouth.position.set(0, -h * 0.07, w * 0.49);
-    inner.add(mouth);
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(w * 0.085, w * 0.022, 8, 16, Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke) }));
+    mouth.rotation.z = Math.PI; mouth.position.set(0, -h * 0.05, w * 0.51);
+    eyes.add(mouth);
     // feet
     const feet = [];
     for (const sx of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(w * 0.16, 12, 10), std(foot));
+      const f = new THREE.Mesh(new THREE.SphereGeometry(w * 0.17, 16, 12), std(foot));
       f.castShadow = true;
+      outline(f, 1.14);
       inner.add(f);
       feet.push(f);
     }
@@ -353,7 +361,7 @@ Object.assign(Game.prototype, {
       stem.position.y = 4.5; sproutG.add(stem);
       for (const sx of [-1, 1]) {
         const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: col('rgb(70,220,110)'), roughness: 0.5 }));
-        leaf.scale.set(5.4, 2.2, 1.2);
+        leaf.scale.set(5.8, 2.4, 0.9);
         leaf.position.set(sx * 4.4, 10, 0);
         leaf.rotation.z = sx * -0.55;
         sproutG.add(leaf);
@@ -386,7 +394,8 @@ Object.assign(Game.prototype, {
     // hands (for hanging / stairs)
     const hands = [];
     for (const sx of [-1, 1]) {
-      const hd = new THREE.Mesh(new THREE.SphereGeometry(w * 0.14, 10, 8), std(top));
+      const hd = new THREE.Mesh(new THREE.SphereGeometry(w * 0.14, 12, 10), std(top));
+      outline(hd, 1.15);
       hd.visible = false;
       inner.add(hd);
       hands.push(hd);
@@ -447,7 +456,7 @@ Object.assign(Game.prototype, {
       a.position.set(p.x + w / 2 + jitter, p.y + walkHop + oyOld, 0);
       a.scale.setScalar(p.appearScale);
       // face direction (smoothed) + a bit of 3/4 turn
-      const targetYaw = p.onStairs ? 0 : (hanging ? 0.2 * p.facing : p.facing * 0.7);
+      const targetYaw = p.onStairs ? 0 : (hanging ? 0.15 * p.facing : p.facing * 0.42);
       T.pYaw = (T.pYaw || 0) + (targetYaw - (T.pYaw || 0)) * 0.22;
       u.inner.rotation.set(0, T.pYaw, -p.lean * 1.0, 'YXZ');
       u.inner.position.set(0, 0, 0);
@@ -503,7 +512,7 @@ Object.assign(Game.prototype, {
       const marching = r.landed && !r.waiting;
       const bounce = marching ? Math.abs(Math.sin(r.walkCycle)) * 2.4 : (r.waiting ? Math.abs(Math.sin(t * 7.5)) * 1.0 : 0);
       a.position.set(r.x + WC.redWidth / 2, r.y + bounce, 0);
-      const yaw = r.walkDir * 0.8;
+      const yaw = r.walkDir * 0.5;
       u.inner.rotation.set(0, yaw, r.landed ? -r.walkDir * 0.06 + Math.sin(r.walkCycle) * 0.045 : r.rot, 'YXZ');
       u.inner.position.set(0, 0, 0);
       this.fitBlob(a, r.sqX, r.sqY);
@@ -519,7 +528,7 @@ Object.assign(Game.prototype, {
       const isSkip = f.landed && !f.waiting;
       const hop = isSkip ? Math.abs(Math.sin(f.walkCycle * 0.72)) * 6.8 : (f.waiting ? Math.abs(Math.sin(t * 6)) * 1.6 : 0);
       a.position.set(f.x + 13, f.y + hop, 0);
-      u.inner.rotation.set(0, f.walkDir * 0.7, f.landed ? 0 : f.rot, 'YXZ');
+      u.inner.rotation.set(0, f.walkDir * 0.45, f.landed ? 0 : f.rot, 'YXZ');
       this.fitBlob(a, f.sqX, f.sqY);
       if (u.petals) u.petals.rotation.z = t * 1.4;
       const wo = isSkip ? Math.sin(f.walkCycle) * 3 : 0;
@@ -536,7 +545,7 @@ Object.assign(Game.prototype, {
       const bob = c.moving ? Math.abs(Math.sin(c.walkCycle)) * 2.4 : 0;
       a.position.set(c.x + (leaveOff ? leaveOff[0] : 0), c.y + bob + oyOld + (leaveOff ? leaveOff[1] : 0), 0);
       a.scale.setScalar(scale);
-      u.inner.rotation.set(0, c.facing * 0.7, -c.lean, 'YXZ');
+      u.inner.rotation.set(0, c.facing * 0.45, -c.lean, 'YXZ');
       this.fitBlob(a, c.sqX, c.sqY);
       u.feet[0].position.set(-4, 2.4, 3); u.feet[1].position.set(4, 2.4, 3);
       for (const [wg, sx] of u.wingL) {
