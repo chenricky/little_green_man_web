@@ -176,7 +176,8 @@ Object.assign(Game.prototype, {
       g.add(m);
     }
 
-    // Second floor (with stair shaft cut out) and ceiling beam
+    // Second floor (with stair shaft cut out), ceiling beam, ladder and goal flag - none of it exists in the boss arena
+    if (!L.isArena) {
     const sf = L.secondFloor, st = L.stairs;
     const fl = (x0, x1) => {
       if (x1 - x0 < 1) return;
@@ -218,6 +219,7 @@ Object.assign(Game.prototype, {
     flag.scale.x = L.isOdd ? -1 : 1;
     g.add(flag);
     world._flag3 = flag;
+    }
 
     // Ocean: tinted water volume, rippling surface, god rays, floor caustics, bubbles and proper fish
     if (L.isOceanFloor) this.buildOcean3D(world, g, EXT);
@@ -457,7 +459,7 @@ Object.assign(Game.prototype, {
       this.stars.forEach((s, i) => pos.push((s.x - W / 2) * 2.2 + W / 2, s.y + 20, -560 - (i % 4) * 30));
       const pg = new THREE.BufferGeometry();
       pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      grp.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 5, sizeAttenuation: false, fog: false })));
+      grp.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 7, sizeAttenuation: false, fog: false, map: FX3.starTex(), transparent: true, depthWrite: false, alphaTest: 0.02 })));
     }
     // clouds
     T.clouds = this.clouds.map((c) => {
@@ -636,6 +638,7 @@ Object.assign(Game.prototype, {
     u.eyes.position.y = h / 2 * sy;
     if (u.sprout) u.sprout.position.set(0, h * sy - 3, 0);
     if (u.petals) u.petals.position.set(0, h * sy + 4, 0);
+    if (u.crown) u.crown.position.set(0, h * sy - 6, 0);
   },
 
   /** Shared, lively pose: foot steps, swinging arms, airborne tuck/cheer, eye look-at, open mouth, squint. */
@@ -657,7 +660,8 @@ Object.assign(Game.prototype, {
       fL = [-6 + Math.sin(cyc) * 4.2, 3.2 + Math.max(0, Math.cos(cyc)) * 3.4];
       fR = [6 - Math.sin(cyc) * 4.2, 3.2 + Math.max(0, -Math.cos(cyc)) * 3.4];
     } else { fL = [-6, 3.2]; fR = [6, 3.2]; }
-    u.feet[0].position.set(fL[0], fL[1], 3); u.feet[1].position.set(fR[0], fR[1], 3);
+    const fk = u.w > 40 ? u.w / 28 : 1;   // big characters (the boss) need proportionally bigger steps
+    u.feet[0].position.set(fL[0] * fk, fL[1] * fk, 3 * fk); u.feet[1].position.set(fR[0] * fk, fR[1] * fk, 3 * fk);
 
     // arms
     for (let k = 0; k < 2; k++) {
@@ -693,6 +697,44 @@ Object.assign(Game.prototype, {
       u.mouth.visible = !open;
       if (open) u.mouthO.scale.y = u.w * (0.07 + 0.03 * Math.abs(Math.sin(t * 12)));
     }
+  },
+
+  /** The big boss: a 64x76 blob with horns. */
+  makeBossBlob() {
+    const w = BOSS.w, h = BOSS.h;
+    const a = this.makeBlob({ w, h, top: 'rgb(176,60,150)', bot: 'rgb(96,24,100)', foot: 'rgb(80,18,84)', stroke: 'rgb(40,8,52)', sprout: false, eyeScale: 1.15 });
+    const crown = new THREE.Group();
+    const hornM = FX3.mat('horn', () => new THREE.MeshStandardMaterial({ color: col('rgb(252,240,208)'), roughness: 0.5, emissive: col('rgb(120,110,80)'), emissiveIntensity: 0.4 }));
+    const cone = FX3.geo('horn', () => new THREE.ConeGeometry(1, 1, 10));
+    for (const sx of [-1, 1]) {
+      const hn = new THREE.Mesh(cone, hornM);
+      hn.scale.set(7, 24, 7);
+      hn.position.set(sx * 17, 8, 0);
+      hn.rotation.z = -sx * 0.42;
+      crown.add(hn);
+    }
+    a.userData.inner.add(crown);
+    a.userData.crown = crown;
+    this.fitBlob(a, 1, 1);
+    return a;
+  },
+
+  /** The little green man's battle axe (attached to the actor root so it never inherits the body lean/yaw). */
+  ensureAxe3D(a) {
+    const u = a.userData;
+    if (u.axeG) return u.axeG;
+    const g = new THREE.Group();
+    const handleM = FX3.mat('axeHandle', () => new THREE.MeshStandardMaterial({ color: col('rgb(150,100,52)'), roughness: 0.7 }));
+    const steelM = FX3.mat('axeSteel', () => new THREE.MeshStandardMaterial({ color: col('rgb(226,233,246)'), roughness: 0.3, metalness: 0.15, emissive: col('rgb(90,100,120)'), emissiveIntensity: 0.5 }));
+    const handle = new THREE.Mesh(FX3.geo('axeHandle', () => { const gg = new THREE.CylinderGeometry(1.7, 1.7, 40, 8); gg.translate(0, 16, 0); return gg; }), handleM);
+    const head = new THREE.Mesh(FX3.geo('axeHead', () => new THREE.BoxGeometry(18, 13, 3.4)), steelM);
+    head.position.set(10, 28, 0);
+    const edge = new THREE.Mesh(FX3.geo('axeEdge', () => new THREE.BoxGeometry(2.6, 17, 3.8)), steelM);
+    edge.position.set(19.5, 28, 0);
+    g.add(handle, head, edge);
+    a.add(g);
+    u.axeG = g;
+    return g;
   },
 
   /** Highest walkable surface under (cx, y) - used to drop soft shadows onto the right platform. */
@@ -854,6 +896,43 @@ Object.assign(Game.prototype, {
       comp(c, 1 - k, 1 - 0.55 * k, [-c.facing * 18 * easeOutCubic(k), 42 * easeOutCubic(k)]);
     }
 
+    // Axe (only while in the boss arena)
+    {
+      const pa = T.actors.get('player');
+      if (pa) {
+        const g = this.ensureAxe3D(pa);
+        g.visible = !!this.battle && !!p.visible;
+        if (g.visible) {
+          const pose = this.axePose(), f = p.axe ? p.axe.dir : p.facing;
+          g.position.set(f * 10, WC.playerHeight * 0.52, 7);
+          g.scale.x = f;
+          g.rotation.z = f * pose.phi;
+        }
+      }
+    }
+
+    // Big boss (roaming or in the arena)
+    for (const o of this.bossList()) {
+      const a = this.getActor(o, () => this.makeBossBlob());
+      const u = a.userData;
+      const bounce = (o.state === 'walk' || o.state === 'idle') ? Math.abs(Math.sin(o.walkCycle)) * 3 : 0;
+      a.position.set(o.x, o.y + bounce, 0);
+      u.oy = 0;
+      u.inner.rotation.set(0, (o.facing || 1) * 0.5, 0, 'YXZ');
+      this.fitBlob(a, o.sqX, o.sqY);
+      const C = o.flash > 0 ? { top: 'rgb(255,255,255)', bot: 'rgb(255,226,226)', foot: 'rgb(255,255,255)' }
+        : (o.phase2 ? { top: 'rgb(226,62,72)', bot: 'rgb(130,18,48)', foot: 'rgb(110,16,40)' } : { top: 'rgb(176,60,150)', bot: 'rgb(96,24,100)', foot: 'rgb(80,18,84)' });
+      this.setBlobColors(a, C);
+      const tele = o.state === 'tele_slam' || o.state === 'tele_dash' || o.state === 'tele_summon';
+      this.animateBlob(a, {
+        moving: (o.state === 'walk' || o.state === 'idle' || o.state === 'dash') ? 1 : 0, cycle: o.walkCycle,
+        air: !!o.air || o.state === 'slam_air' || o.state === 'drop', vy: o.vy || 0,
+        angry: true, mouthOpen: tele || o.state === 'slam_air' || o.state === 'dying', lookX: (o.facing || 1) * 0.9, lookY: 0, showHands: true,
+      });
+      const alpha = o.dead ? clamp(1 - (o.deadT - 0.6) / 0.7, 0, 1) : 1;
+      for (const m of u.mats) { m.transparent = alpha < 0.999; m.opacity = alpha; }
+    }
+
     // Soft contact shadows under every character
     for (const a of T.actors.values()) {
       const u = a.userData, sh = u.shadow;
@@ -998,7 +1077,7 @@ Object.assign(Game.prototype, {
 
     // Camera: modest follow + elevated 3/4 view looking down at the play field
     const px = this.p.x + WC.playerWidth / 2;
-    const tx = W / 2 + (px - W / 2) * 0.55;
+    const tx = this.battle ? W / 2 : W / 2 + (px - W / 2) * 0.55;
     T.camX += (tx - T.camX) * Math.min(1, 0.06 * 60 * 0.016 * 1.0);
     const dist = (H / 2) / Math.tan(THREE.MathUtils.degToRad(D3.fov / 2)) * 0.80;
     const cam = T.camera;
@@ -1036,6 +1115,12 @@ Object.assign(Game.prototype, {
       GFX.rr(ctx, sx - 22, sy - 11, 44, 22, 8); ctx.fill(); ctx.stroke();
       GFX.text(ctx, '▲ Up', sx, sy, '800 12px "SF Pro Rounded", system-ui, sans-serif', '#fde047');
       ctx.restore();
+    }
+    this.drawBattleFx(ctx);
+    for (const o of this.bossList()) {
+      if (o.state === 'tele_slam' || o.state === 'tele_dash' || o.state === 'tele_summon') {
+        GFX.text(ctx, '!', o.x, o.y + BOSS.h + 44 + Math.sin(t * 18) * 3, '900 34px "SF Pro Rounded", system-ui, sans-serif', '#ff4d4d', 'center', 'rgba(30,0,0,0.9)', 5);
+      }
     }
     this.drawWeather(ctx);
     this.drawFx(ctx);

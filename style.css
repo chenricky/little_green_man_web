@@ -638,3 +638,31 @@ body.touch-controls-visible .touch-controls { display: block; }
   z-index: 70;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Boss battle HUD ---------- */
+.boss-hud {
+  position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+  width: min(54%, 360px); z-index: 4; pointer-events: none; text-align: center;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.boss-hud.hidden, .hearts.hidden, .boss-banner.hidden { display: none; }
+.boss-name { font-size: 12px; font-weight: 900; letter-spacing: 1px; color: #ffd6d6; text-shadow: 0 2px 0 rgba(0,0,0,.45); }
+.boss-bar { height: 12px; border-radius: 8px; background: rgba(10,14,28,.78); border: 1.5px solid rgba(255,255,255,.55); overflow: hidden; }
+.boss-bar span { display: block; height: 100%; width: 100%; border-radius: 8px; background: linear-gradient(180deg, #ff8b8b, #e0364a); transition: width .18s ease; }
+.boss-hud.angry .boss-bar span { background: linear-gradient(180deg, #ffb35c, #ff4d2e); }
+.hearts {
+  position: absolute; top: 56px; left: 12px; z-index: 4; pointer-events: none;
+  font-size: 22px; letter-spacing: 3px; text-shadow: 0 2px 0 rgba(0,0,0,.45);
+}
+.boss-banner {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 6; pointer-events: none;
+  font-family: "Fredoka", ui-rounded, system-ui, sans-serif; font-weight: 700; font-size: clamp(22px, 5vw, 44px);
+  color: #ffe9a8; text-shadow: 0 3px 0 #7a1020, 0 0 24px rgba(255,80,80,.7); white-space: nowrap;
+  animation: boss-banner-pop .5s ease-out;
+}
+@keyframes boss-banner-pop { from { transform: translate(-50%, -50%) scale(.4); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+.screen-fade { position: absolute; inset: 0; z-index: 30; background: #05070f; opacity: 0; pointer-events: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .boss-hud { top: 44px; width: min(46%, 300px); }
+  .hearts { top: 44px; font-size: 18px; }
+}

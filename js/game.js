@@ -58,6 +58,7 @@ class Game {
     this.scoreGoodTimer = 0;
     this.skyFade = null;
     this.stairPromptT = 0;
+    this.initBoss();
 
     this.initScenery();
     this._resetPlayer();
@@ -192,6 +193,9 @@ class Game {
       this.jumpBuffer = 0;
       this.ignoreSpaceHoldUntilRelease = true;
 
+      // In the boss arena there is no ceiling to grab, so a double tap swings the axe instead.
+      if (this.battle) { this.axeSwing(); return; }
+
       if (p.state === 'onGround') {
         if (p.regrabCd > 0 || p.grip <= 0.25) {
           this.squash(1.12, 0.90);
@@ -324,6 +328,7 @@ class Game {
     this.fx = [];
     this.weather = [];
     this.birds = [];
+    this.roamBoss = null; this.bossTimer = null; this.battle = null; this.waves = [];
     this.companions = [];
     this.leavingCompanions = [];
     this.history = [];
@@ -366,6 +371,7 @@ class Game {
     this.reds = [];
     this.flowers = [];
     this.blackHoles = [];
+    this.roamBoss = null; this.bossTimer = null;
     this.transition = { t: 0, oldWorld: this.world, nextWorld, nextNum, boomed: false, swapped: false };
     this.phase = 'transitioning';
     p.onStairs = false;
@@ -434,6 +440,7 @@ class Game {
       this.redTimer = this.randomRedInterval();
       this.flowerTimer = rand(2.6, 5.2);
       this.phase = 'playing';
+      this.rollBoss();
       this.syncHud();
     }
   }
@@ -523,6 +530,8 @@ class Game {
         this.updateOceanBreath(dt);
         this.updateReds(dt);
         this.updateFlowers(dt);
+        this.updateBossRoam(dt);
+        this.updateBattle(dt);
         break;
       case 'transitioning':
         this.updateTransition(dt);
@@ -576,6 +585,7 @@ class Game {
       if (L.isOceanFloor) this.audio.setUnderwater(true);
       this.audio.playLand(1.25);
       this.phase = 'playing';
+      this.rollBoss();
       this.syncHud();
     }
   }
@@ -778,7 +788,7 @@ class Game {
     p.y += p.vy * dt;
     p.grounded = false;
 
-    const maxTopY = WC.groundCeilingY - WC.playerHeight;
+    const maxTopY = this.battle ? 9999 : WC.groundCeilingY - WC.playerHeight;   // open sky in the boss arena
     if (p.y > maxTopY) { p.y = maxTopY; if (p.vy > 0) p.vy = 0; p.isJumping = false; }
 
     // Land on stones
@@ -985,6 +995,11 @@ class Game {
       newBest: this.newBestThisRun,
       scoreBad: this.scoreBadTimer > 0,
       scoreGood: this.scoreGoodTimer > 0,
+      battle: this.battle ? {
+        state: this.battle.state, hp: this.battle.boss ? this.battle.boss.hp : BOSS.hp, maxHp: BOSS.hp,
+        hearts: this.hearts, maxHearts: BOSS.hearts, fade: this.battle.fade, banner: this.battle.banner,
+      } : null,
+      fade: Math.max(this.battle ? this.battle.fade : 0, this.fadeIn || 0),
     };
   }
 }

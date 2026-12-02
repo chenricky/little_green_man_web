@@ -105,6 +105,7 @@ FX3.radialTexture = function (stops, size = 64) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 };
 FX3.blobShadowTex = () => FX3.geo('tex-blobshadow', () => FX3.radialTexture([[0, 'rgba(28,40,64,0.62)'], [0.55, 'rgba(28,40,64,0.28)'], [1, 'rgba(28,40,64,0)']]));
+FX3.starTex = () => FX3.geo('tex-star', () => FX3.radialTexture([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.7)'], [1, 'rgba(255,255,255,0)']], 32));
 FX3.glowTex = () => FX3.geo('tex-glow', () => FX3.radialTexture([[0, 'rgba(255,190,110,0.95)'], [0.35, 'rgba(255,120,40,0.45)'], [1, 'rgba(255,90,20,0)']]));
 FX3.cloudShadowTex = () => FX3.geo('tex-cloudshadow', () => FX3.radialTexture([[0, 'rgba(20,40,70,0.9)'], [0.6, 'rgba(20,40,70,0.45)'], [1, 'rgba(20,40,70,0)']], 128));
 

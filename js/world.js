@@ -534,7 +534,7 @@ Object.assign(Game.prototype, {
     const p = this.p;
     const L = this.world.layout;
     this.redTimer -= dt;
-    if (this.redTimer <= 0) { this.spawnRed(); this.redTimer = this.randomRedInterval(); }
+    if (this.redTimer <= 0 && !this.battle) { this.spawnRed(); this.redTimer = this.randomRedInterval(); }
 
     const pr = { x: p.x, y: p.y, w: WC.playerWidth, h: WC.playerHeight };
     for (let i = this.reds.length - 1; i >= 0; i--) {
@@ -599,7 +599,8 @@ Object.assign(Game.prototype, {
         // Drop (or jump) onto the little red man from above to squash it!
         const stomp = p.state !== 'hanging' && !p.onStairs && !p.grounded && p.vy < -10 && p.y >= r.y + 4;
         if (stomp) { this.stompRed(r); continue; }
-        if (p.invuln <= 0) this.applyHit('-10');
+        if (this.battle) { if (p.invuln <= 0) this.hurtPlayerInBattle(r.x + WC.redWidth / 2); }
+        else if (p.invuln <= 0) this.applyHit('-10');
       }
     }
   },
@@ -648,7 +649,7 @@ Object.assign(Game.prototype, {
     const p = this.p;
     const L = this.world.layout;
     this.flowerTimer -= dt;
-    if (this.flowerTimer <= 0) { this.spawnFlower(); this.flowerTimer = rand(4.5, 7.8); }
+    if (this.flowerTimer <= 0 && !this.battle) { this.spawnFlower(); this.flowerTimer = rand(4.5, 7.8); }
 
     const pr = { x: p.x, y: p.y, w: WC.playerWidth, h: WC.playerHeight };
     for (let i = this.flowers.length - 1; i >= 0; i--) {

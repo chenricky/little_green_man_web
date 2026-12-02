@@ -386,9 +386,38 @@
 
   let lastHudKey = '';
 
+  /* ---------- Boss battle HUD (boss HP bar, hearts, banner, screen fade): cheap, runs every frame ---------- */
+  const elBossHud = document.getElementById('boss-hud'), elBossFill = document.getElementById('boss-bar-fill');
+  const elHearts = document.getElementById('hearts'), elBanner = document.getElementById('boss-banner'), elFade = document.getElementById('screen-fade');
+  let lastBattleKey = '';
+  function syncBattleDOM() {
+    const h = game.hud;
+    if (!h) return;
+    const b = h.battle;
+    const inFight = !!b && b.state !== 'in';
+    const key = b ? `${b.state}|${b.hp}|${b.hearts}|${b.banner}` : 'none';
+    if (key !== lastBattleKey) {
+      lastBattleKey = key;
+      elBossHud.classList.toggle('hidden', !inFight);
+      elHearts.classList.toggle('hidden', !b);
+      elBanner.classList.toggle('hidden', !(b && b.banner));
+      if (b) {
+        elBossFill.style.width = (100 * b.hp / b.maxHp) + '%';
+        elBossHud.classList.toggle('angry', b.hp <= b.maxHp / 2);
+        elHearts.textContent = '❤️'.repeat(Math.max(0, b.hearts)) + '🖤'.repeat(Math.max(0, b.maxHearts - b.hearts));
+      }
+      // Single tap = jump, double tap = axe swing (no ceiling to grab in the arena)
+      touchJumpSub.textContent = b ? '2× Axe' : (h.hanging ? '2× Tap' : '2× Hang');
+      lastHudKey = '';   // force the regular HUD refresh to re-run so it does not overwrite the label
+    }
+    const f = Math.max(0, Math.min(1, h.fade || 0));
+    elFade.style.opacity = f.toFixed(2);
+  }
+
   function syncDOM() {
     const h = game.hud;
     if (!h) return;
+    syncBattleDOM();
 
     const key = `${h.score}|${h.bestScore}|${h.bestFloor}|${h.floor}|${h.isOcean}|${h.season}|${h.hanging}|${h.combo}|${h.mult}|${h.paused}|${pausedByRotate}|${h.dead}|${h.deathReason}|${h.newBest}|${h.scoreBad}|${h.scoreGood}`;
     if (key === lastHudKey) return;
@@ -410,7 +439,7 @@
     pillState.classList.toggle('hanging', h.hanging);
 
     touchJumpLabel.textContent = h.hanging ? 'DROP' : 'JUMP';
-    touchJumpSub.textContent = h.hanging ? '2× Tap' : '2× Hang';
+    touchJumpSub.textContent = h.battle ? '2× Axe' : (h.hanging ? '2× Tap' : '2× Hang');
     touchJump.classList.toggle('hanging', h.hanging);
 
     if (h.combo >= 2) {

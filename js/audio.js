@@ -326,6 +326,11 @@ class SoundEngine {
   playCeilingShimmyStep() { this._thud(250, 155, 0.042, 0.055); }
   playGripSlip() { this._tone('triangle', 460, 150, 0.22, 0.15); this._tone('sine', 310, 120, 0.18, 0.10, 0.03); }
   playStairStep() { this._thud(210, 130, 0.045, 0.06); }
+  playAxeSwing() { this._noise(0.16, 0.18, 0, 3200, 700); this._tone('triangle', 520, 190, 0.14, 0.08); }
+  playBossHit() { this._thud(210, 70, 0.20, 0.22); this._tone('square', 330, 120, 0.12, 0.08); }
+  playBossRoar() { this._tone('sawtooth', 150, 62, 0.55, 0.12, 0, -0.1); this._tone('square', 96, 48, 0.6, 0.08, 0.04, 0.1); this._noise(0.5, 0.1, 0, 900, 200); }
+  playBossTelegraph() { this._tone('square', 220, 330, 0.12, 0.07); this._tone('square', 220, 330, 0.12, 0.07, 0.16); }
+  playBossDie() { this._thud(150, 40, 0.7, 0.26); this._tone('sawtooth', 220, 40, 0.9, 0.12); this._noise(0.8, 0.14, 0.05, 1600, 120); }
   playHitWrong() { this._tone('square', 185, 92, 0.20, 0.10); }
   playPitFall() { this._tone('triangle', 340, 68, 0.40, 0.18); }
   playFloorAdvanceChime() {

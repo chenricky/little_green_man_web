@@ -203,6 +203,9 @@ Object.assign(Game.prototype, {
       ctx.restore();
     }
 
+    // Big boss(es)
+    for (const o of this.bossList()) this.drawBoss(ctx, o);
+
     // Enemies
     for (const r of this.reds) { this.drawContactShadow(ctx, r.x + WC.redWidth / 2, r.y, WC.redWidth); this.drawThick(ctx, (c) => this.drawRed(c, r), r.x + WC.redWidth / 2, r.y + WC.redHeight / 2); }
     for (const f of this.flowers) this.drawThick(ctx, (c) => this.drawFlower(c, f), f.x + 13, f.y + 14);
@@ -222,6 +225,7 @@ Object.assign(Game.prototype, {
     for (const c of this.companions) { if (!c.hidden && !c.slot.flying) this.drawCompanion(ctx, c); }
     if (this.p.grounded) this.drawContactShadow(ctx, this.p.x + WC.playerWidth / 2, this.p.y, WC.playerWidth);
     this.drawThick(ctx, (c) => this.drawPlayer(c), this.p.x + WC.playerWidth / 2, this.p.y + WC.playerHeight / 2);
+    this.drawAxe(ctx);
     for (const c of this.companions) { if (!c.hidden && c.slot.flying) this.drawCompanion(ctx, c); }
     ctx.restore();
     ctx.restore();
@@ -236,6 +240,8 @@ Object.assign(Game.prototype, {
       this.drawOceanWater(ctx, world, 0);
     }
 
+    this.drawBattleFx(ctx);
+
     // Weather
     this.drawWeather(ctx);
 
@@ -246,13 +252,15 @@ Object.assign(Game.prototype, {
     // Badges (air / grip)
     this.drawBadges(ctx);
 
-    // Metallic roof
+    // Metallic roof (the boss arena is open sky: no ceiling)
+    if (!this.battle) {
     ctx.fillStyle = 'rgb(43,56,77)';
     ctx.fillRect(-30, WC.topRoofY, W + 60, 24);
     ctx.fillStyle = 'rgb(20,28,46)';
     ctx.fillRect(-30, WC.topRoofY, W + 60, 2);
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.fillRect(-30, WC.topRoofY + 12, W + 60, 2);
+    }
 
     ctx.restore();
   },
@@ -525,6 +533,125 @@ Object.assign(Game.prototype, {
   },
 
   /* ---------------- Characters ---------------- */
+  /* ---------------- Big boss + axe + battle FX ---------------- */
+  bossList() {
+    const out = [];
+    if (this.roamBoss) out.push(this.roamBoss);
+    if (this.battle && this.battle.boss) out.push(this.battle.boss);
+    return out;
+  },
+
+  drawBoss(ctx, o) {
+    const t = this.gameTime;
+    const bounce = (o.state === 'walk' || o.state === 'idle') ? Math.abs(Math.sin(o.walkCycle)) * 3 : 0;
+    const w = BOSS.w, h = BOSS.h;
+    ctx.save();
+    if (o.dead) ctx.globalAlpha *= clamp(1 - (o.deadT - 0.6) / 0.7, 0, 1);
+    ctx.translate(o.x, o.y + bounce);
+    ctx.scale(o.sqX, o.sqY);
+    const flash = o.flash > 0;
+    const C = flash ? { top: 'rgb(255,255,255)', bot: 'rgb(255,226,226)', stroke: 'rgb(255,200,200)', foot: 'rgb(255,255,255)' }
+      : (o.phase2 ? { top: 'rgb(226,62,72)', bot: 'rgb(130,18,48)', stroke: 'rgb(60,6,26)', foot: 'rgb(110,16,40)' }
+        : { top: 'rgb(176,60,150)', bot: 'rgb(96,24,100)', stroke: 'rgb(40,8,52)', foot: 'rgb(80,18,84)' });
+    // feet + arms
+    const step = Math.sin(o.walkCycle) * 5;
+    ctx.fillStyle = C.foot; ctx.strokeStyle = C.stroke; ctx.lineWidth = 2.2;
+    GFX.circle(ctx, -15 + step, 6, 8); ctx.fill(); ctx.stroke();
+    GFX.circle(ctx, 15 - step, 6, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C.top;
+    GFX.circle(ctx, -w / 2 - 3, h * 0.38 - step * 0.5, 7); ctx.fill(); ctx.stroke();
+    GFX.circle(ctx, w / 2 + 3, h * 0.38 + step * 0.5, 7); ctx.fill(); ctx.stroke();
+    // horns
+    ctx.fillStyle = 'rgb(250,236,200)'; ctx.strokeStyle = C.stroke; ctx.lineWidth = 2;
+    for (const sx of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(sx * 14, h - 6); ctx.lineTo(sx * 30, h + 16); ctx.lineTo(sx * 26, h - 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    GFX.blobBody(ctx, -w / 2, 8, w, h - 8, C, 18, 3);
+    // face
+    const eyeY = h * 0.6;
+    const look = o.facing || 1;
+    for (const ex of [-14, 14]) {
+      ctx.fillStyle = '#fff'; GFX.circle(ctx, ex, eyeY, 9); ctx.fill();
+      ctx.fillStyle = 'rgb(26,13,18)'; GFX.circle(ctx, ex + look * 3, eyeY - 1, 4.6); ctx.fill();
+      ctx.fillStyle = '#fff'; GFX.circle(ctx, ex + look * 3 - 1.4, eyeY + 0.6, 1.5); ctx.fill();
+    }
+    ctx.strokeStyle = C.stroke; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-26, eyeY + 14); ctx.lineTo(-6, eyeY + 8); ctx.moveTo(26, eyeY + 14); ctx.lineTo(6, eyeY + 8); ctx.stroke();
+    // mouth with fangs
+    const open = o.state === 'tele_slam' || o.state === 'tele_dash' || o.state === 'tele_summon' || o.state === 'slam_air';
+    const mh = open ? 17 : 10;
+    ctx.fillStyle = 'rgb(40,6,26)';
+    GFX.rr(ctx, -13, h * 0.2, 26, mh, 5); ctx.fill();
+    ctx.fillStyle = '#fff';
+    for (const fx of [-8, 8]) { ctx.beginPath(); ctx.moveTo(fx - 3, h * 0.2 + mh); ctx.lineTo(fx, h * 0.2 + mh - 7); ctx.lineTo(fx + 3, h * 0.2 + mh); ctx.closePath(); ctx.fill(); }
+    // telegraph marker
+    if (o.state === 'tele_slam' || o.state === 'tele_dash' || o.state === 'tele_summon') {
+      GFX.text(ctx, '!', 0, h + 40 + Math.sin(t * 18) * 3, '900 34px "SF Pro Rounded", system-ui, sans-serif', '#ff4d4d', 'center', 'rgba(30,0,0,0.9)', 5);
+    }
+    ctx.restore();
+  },
+
+  /** Axe angle (radians, y-up world) for the current swing, or the resting pose. */
+  axePose() {
+    const p = this.p, ax = p.axe;
+    if (!ax) return { phi: 0.55 + Math.sin(this.gameTime * 2.4) * 0.03, swing: 0, u: 0 };
+    const u = clamp(ax.t / ax.dur, 0, 1);
+    // wind-up (back), fast chop, follow-through
+    let phi;
+    if (u < 0.16) phi = lerp(0.55, 1.35, u / 0.16);
+    else if (u < 0.52) phi = lerp(1.35, -1.55, easeOutCubic((u - 0.16) / 0.36));
+    else phi = lerp(-1.55, 0.2, (u - 0.52) / 0.48);
+    return { phi, swing: (u >= 0.16 && u < 0.6) ? 1 : 0, u };
+  },
+
+  drawAxe(ctx) {
+    const p = this.p;
+    if (!this.battle || !p.visible) return;
+    const pose = this.axePose();
+    const f = p.axe ? p.axe.dir : p.facing;
+    const hx = p.x + WC.playerWidth / 2 + f * 10, hy = p.y + WC.playerHeight * 0.52;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.scale(f, 1);
+    ctx.rotate(pose.phi);
+    // handle
+    ctx.fillStyle = 'rgb(150,100,52)'; ctx.strokeStyle = 'rgb(70,42,20)'; ctx.lineWidth = 1.4;
+    GFX.rr(ctx, -2.2, -8, 4.4, 40, 2); ctx.fill(); ctx.stroke();
+    // blade
+    ctx.fillStyle = 'rgb(205,215,230)'; ctx.strokeStyle = 'rgb(70,84,110)';
+    ctx.beginPath(); ctx.moveTo(2, 33); ctx.quadraticCurveTo(22, 40, 21, 16); ctx.lineTo(2, 22); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.beginPath(); ctx.moveTo(8, 33); ctx.quadraticCurveTo(18, 35, 18, 22); ctx.lineTo(14, 26); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  },
+
+  /** Shock waves, slash trail and other battle overlays (shared by the 2D and 3D renderers). */
+  drawBattleFx(ctx) {
+    for (const w of this.waves || []) {
+      ctx.save();
+      ctx.translate(w.x, WC.groundY);
+      const a = clamp(w.life / 0.5, 0, 1);
+      ctx.fillStyle = `rgba(190,150,255,${0.75 * a})`; ctx.strokeStyle = `rgba(255,255,255,${0.9 * a})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-w.dir * 6, 0); ctx.quadraticCurveTo(w.dir * 4, 30, w.dir * 12, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    const p = this.p;
+    if (this.battle && p.axe) {
+      const pose = this.axePose();
+      if (pose.swing) {
+        const f = p.axe.dir, cx = p.x + WC.playerWidth / 2 + f * 10, cy = p.y + WC.playerHeight * 0.52;
+        ctx.save();
+        ctx.translate(cx, cy); ctx.scale(f, 1);
+        const a1 = Math.PI / 2 + pose.phi;                  // current blade direction (y-up canvas angle)
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(0, 0, 44, a1 - 0.1, a1 + 0.9); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,226,120,0.55)'; ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.arc(0, 0, 44, a1 + 0.1, a1 + 1.0); ctx.stroke();
+        ctx.restore();
+      }
+    }
+  },
+
   drawRed(ctx, r) {
     const t = this.gameTime;
     const p = this.p;

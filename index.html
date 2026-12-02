@@ -62,6 +62,15 @@
           </div>
         </div>
 
+        <!-- Boss battle HUD -->
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-name">👹 BIG BOSS</div>
+          <div class="boss-bar"><span id="boss-bar-fill"></span></div>
+        </div>
+        <div id="hearts" class="hearts hidden"></div>
+        <div id="boss-banner" class="boss-banner hidden">⚔ BOSS BATTLE ⚔</div>
+        <div id="screen-fade" class="screen-fade"></div>
+
         <!-- Subtle Sound Unlock Hint (auto-hides on first tap/key) -->
         <div id="audio-hint" class="audio-hint">🔊 Tap anywhere to enable Lo-Fi &amp; SFX</div>
 
@@ -141,6 +150,7 @@
   <script src="js/gfx.js"></script>
   <script src="js/game.js"></script>
   <script src="js/world.js"></script>
+  <script src="js/boss.js"></script>
   <script src="js/companions.js"></script>
   <script src="vendor/three.min.js"></script>
   <script src="js/render.js"></script>
