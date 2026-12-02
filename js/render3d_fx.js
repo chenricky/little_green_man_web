@@ -127,7 +127,7 @@ FX3.createPost = function (renderer, w, h) {
     uniforms: { tDiffuse: { value: null } }, vertexShader: vert, depthTest: false, depthWrite: false,
     fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse;
       void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = max(c.r, max(c.g, c.b));
-        float k = smoothstep(0.85, 1.35, l); gl_FragColor = vec4(c * k, 1.0); }`,
+        float k = smoothstep(1.0, 1.6, l); gl_FragColor = vec4(c * k, 1.0); }`,
   });
   const blurMat = new THREE.ShaderMaterial({
     uniforms: { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2(1, 0) } }, vertexShader: vert, depthTest: false, depthWrite: false,
@@ -138,29 +138,33 @@ FX3.createPost = function (renderer, w, h) {
         gl_FragColor = vec4(c, 1.0); }`,
   });
   const compMat = new THREE.ShaderMaterial({
-    uniforms: { tScene: { value: null }, tBloom: { value: null }, uTexel: { value: new THREE.Vector2(1 / w, 1 / h) }, uBloom: { value: 0.28 }, uExposure: { value: 1.10 } },
+    uniforms: { tScene: { value: null }, tBloom: { value: null }, uTexel: { value: new THREE.Vector2(1 / w, 1 / h) }, uBloom: { value: 0.10 }, uExposure: { value: 1.0 } },
     vertexShader: vert, depthTest: false, depthWrite: false,
     fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tBloom; uniform vec2 uTexel; uniform float uBloom, uExposure;
       vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
       void main(){
         vec3 c = texture2D(tScene, vUv).rgb;
         // tilt-shift: blur ramps up toward the top and bottom edges, the play band stays sharp
-        float amt = smoothstep(0.34, 0.70, abs(vUv.y - 0.46));
+        float amt = smoothstep(0.40, 0.78, abs(vUv.y - 0.46));
         if (amt > 0.02) {
           vec3 acc = c; float tot = 1.0;
           for (int i = 0; i < 8; i++) {
-            float a = float(i) * 0.7853982; vec2 o = vec2(cos(a), sin(a)) * uTexel * (1.0 + amt * 3.2);
+            float a = float(i) * 0.7853982; vec2 o = vec2(cos(a), sin(a)) * uTexel * (1.0 + amt * 2.2);
             acc += texture2D(tScene, vUv + o).rgb; acc += texture2D(tScene, vUv + o * 2.0).rgb; tot += 2.0;
           }
           c = mix(c, acc / tot, amt);
         }
         c += texture2D(tBloom, vUv).rgb * uBloom;
-        c = aces(c * uExposure);
+        // mostly-linear tone curve (ACES alone greys the image): only the brightest highlights roll off
+        vec3 lin = clamp(c * uExposure, 0.0, 1.0);
+        c = mix(lin, aces(c * uExposure * 1.12), 0.3);
+        c = pow(max(c, 0.0), vec3(1.0 / 2.2));               // grade in display space so darks stay natural
+        c = (c - 0.5) * 1.04 + 0.5;                          // a touch of contrast so it never looks foggy
         float l = dot(c, vec3(0.299, 0.587, 0.114));
-        c = mix(vec3(l), c, 1.0);                         // gently pastel
-        c = c * vec3(1.02, 1.0, 0.97) * 0.985 + 0.015;      // warm tint + lifted blacks
-        vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.38;     // soft vignette
-        gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
+        c = mix(vec3(l), c, 1.06);                           // slightly richer colour
+        c *= vec3(1.01, 1.0, 0.99);                          // very light warm tint
+        vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.22;     // barely-there vignette
+        gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
       }`,
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), brightMat);

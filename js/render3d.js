@@ -23,8 +23,8 @@ Object.assign(Game.prototype, {
     renderer.shadowMap.autoUpdate = false;        // terrain is static: only re-render shadows when the level changes
     renderer.shadowMap.needsUpdate = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;   // soft highlights when rendering straight to screen
-    renderer.toneMappingExposure = 1.02;
+    // Phones skip the post chain: plain linear output keeps colours clear (ACES would grey them out)
+    renderer.toneMapping = THREE.NoToneMapping;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(D3.fov, W / H, 10, 4000);
 
