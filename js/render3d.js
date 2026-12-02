@@ -28,7 +28,7 @@ Object.assign(Game.prototype, {
     sun.position.set(W / 2 - 220, 620, 380);
     sun.target.position.set(W / 2, 80, 0);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(...(window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? [1024, 1024] : [2048, 2048]));
     const sc = sun.shadow.camera;
     sc.left = -620; sc.right = 620; sc.top = 420; sc.bottom = -200; sc.near = 50; sc.far = 1600;
     sun.shadow.bias = -0.0004;

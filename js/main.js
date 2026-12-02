@@ -8,9 +8,11 @@
   const game = new Game(audio);
 
   /* ---------- Retina Canvas Setup (Y-UP 960x540) ---------- */
-  let dpr = Math.min(2, window.devicePixelRatio || 1);
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  let dprCap = coarse ? 1.5 : 2;   // phones render fewer pixels so 3D stays smooth
+  let dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   function resizeCanvas() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(dprCap, window.devicePixelRatio || 1);
     canvas.width = W * dpr;
     canvas.height = H * dpr;
     if (game.t3) game.resize3D(dpr);
@@ -219,6 +221,12 @@
   const PAD_DEADZONE = 14;        // px around the pad centre that registers no direction
   const PAD_VERTICAL_BIAS = 1.25; // |dy| must exceed |dx| * this to count as up/down (horizontal priority)
 
+  // Every touch control registers a "reset" so a lost pointer (tab switch, notification shade, system gesture,
+  // rotation, a missed pointerup...) can never leave the game thinking a direction / the jump button is held.
+  const touchResets = [];
+  let padKeepAlive = () => {};
+  function resetTouchControls() { for (const fn of touchResets) fn(); }
+
   // Left hand: one 4-way swipe pad -> left / right / up (climb) / down
   (function bindSwipePad() {
     const pad = document.getElementById('touch-pad');
@@ -238,7 +246,6 @@
         if (next) hints[next].classList.add('on');
         dir = next;
       }
-      // Re-assert every move so a held direction survives pause/resume.
       if (dir) game.press(dir, true);
     }
 
@@ -259,31 +266,37 @@
       setDir(next);
     }
 
-    function release(e) {
-      if (e.pointerId !== pointerId) return;
+    function reset() {
       pointerId = null;
       pad.classList.remove('active');
       knob.style.transform = '';
-      setDir(null);
+      for (const k in hints) hints[k].classList.remove('on');
+      if (dir) { const d = dir; dir = null; game.press(d, false); }
     }
+    touchResets.push(reset);
+
+    // Held finger keeps the direction alive even after a pause/resume (press() is ignored while paused).
+    padKeepAlive = () => { if (dir && pointerId !== null) game.press(dir, true); };
 
     pad.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       unlockAudio();
-      if (pointerId !== null) return;
+      if (pointerId !== null && pointerId !== e.pointerId) reset(); // stale pointer that never got its pointerup: take over
       pointerId = e.pointerId;
       try { pad.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
       pad.classList.add('active');
       track(e);
     });
-    pad.addEventListener('pointermove', (e) => {
+    // Listen on window too: if pointer capture silently fails (some mobile browsers) the pad keeps working.
+    window.addEventListener('pointermove', (e) => {
       if (e.pointerId !== pointerId) return;
       e.preventDefault();
       track(e);
-    });
-    pad.addEventListener('pointerup', release);
-    pad.addEventListener('pointercancel', release);
-    pad.addEventListener('lostpointercapture', release);
+    }, { passive: false });
+    const end = (e) => { if (e.pointerId === pointerId) reset(); };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    pad.addEventListener('lostpointercapture', end);
     pad.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     pad.addEventListener('contextmenu', (e) => e.preventDefault());
   })();
@@ -295,34 +308,47 @@
   const touchJumpLabel = document.getElementById('touch-jump-label');
   const touchJumpSub = document.getElementById('touch-jump-sub');
   (function bindActionButton(el) {
-    const activePointers = new Set();
-    function down(e) {
+    let ptr = null;
+    function reset() {
+      ptr = null;
+      el.classList.remove('pressed');
+      if (game.keys.space) game.press('space', false, false);
+    }
+    touchResets.push(reset);
+    el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       unlockAudio();
       try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-      const wasEmpty = activePointers.size === 0;
-      activePointers.add(e.pointerId);
-      if (wasEmpty) { el.classList.add('pressed'); game.press('space', true, false); }
-    }
-    function up(e) {
-      if (!activePointers.has(e.pointerId)) return;
-      e.preventDefault();
-      activePointers.delete(e.pointerId);
-      if (activePointers.size === 0) { el.classList.remove('pressed'); game.press('space', false, false); }
-    }
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('lostpointercapture', up);
+      if (ptr !== null) {
+        // a second finger while the first is still "down": ignore it; a stale first pointer is replaced
+        if (ptr !== e.pointerId && game.keys.space) return;
+        reset();
+      }
+      ptr = e.pointerId;
+      el.classList.add('pressed');
+      game.press('space', true, false);
+    });
+    const end = (e) => { if (e.pointerId === ptr) { e.preventDefault(); reset(); } };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
     el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   })(touchJump);
 
+  // Belt and braces: whenever every finger is off the screen, or the page loses focus, release everything.
+  const allFingersUp = (e) => { if (!e.touches || e.touches.length === 0) resetTouchControls(); };
+  window.addEventListener('touchend', allFingersUp, { passive: true });
+  window.addEventListener('touchcancel', allFingersUp, { passive: true });
+  window.addEventListener('pagehide', resetTouchControls);
+  window.addEventListener('orientationchange', resetTouchControls);
+
   /* ---------- Auto-Pause on Tab Switch / Window Blur ---------- */
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { game.autoPause(); syncDOM(); }
+    if (document.hidden) { resetTouchControls(); game.autoPause(); syncDOM(); }
   });
   window.addEventListener('blur', () => {
+    resetTouchControls();
     game.autoPause();
     syncDOM();
   });
@@ -446,6 +472,23 @@
   updateOrientationState();
   syncDOM();
 
+  /* ---------- Adaptive quality (keeps phones responsive: drop shadows -> lower resolution -> classic 2D) ---------- */
+  let qLevel = 0, qSlow = 0, qLast = 0, qStart = 0;
+  function adaptQuality(ts) {
+    if (!qStart) qStart = ts;
+    if (!qLast) { qLast = ts; return; }
+    const ft = ts - qLast; qLast = ts;
+    if (!game.mode3d || !game.t3 || ts - qStart < 3000 || game.paused || document.hidden) { qSlow = 0; return; }
+    // count frames slower than ~28 fps; ignore one-off hitches
+    qSlow = ft > 36 ? qSlow + 1 : Math.max(0, qSlow - 2);
+    if (qSlow < 45) return;
+    qSlow = 0; qStart = ts; // wait another 3 s before the next step
+    qLevel++;
+    if (qLevel === 1) { game.t3.sun.castShadow = false; }
+    else if (qLevel === 2) { dprCap = 1; resizeCanvas(); }
+    else if (qLevel === 3) { set3D(false); }
+  }
+
   /* ---------- Main 60/120fps Loop ---------- */
   let lastTS = 0;
   function frame(ts) {
@@ -453,8 +496,10 @@
     const dt = Math.min(0.05, Math.max(0, (ts - lastTS) / 1000));
     lastTS = ts;
 
+    padKeepAlive();
     game.update(dt);
     syncDOM();
+    adaptQuality(ts);
 
     // Render world in Y-UP 960x540 space scaled cleanly by dpr
     if (game.mode3d && game.t3) {
