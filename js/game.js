@@ -136,6 +136,8 @@ class Game {
       this.paused = false;
       this.audio.setPaused(false);
     }
+    // update() returns early while paused, so refresh the HUD snapshot here or the Paused window never appears
+    this.syncHud();
   }
 
   togglePause() { this.setPaused(!this.paused); }

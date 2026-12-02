@@ -154,6 +154,14 @@
   const overlayPause = document.getElementById('overlay-pause');
   const overlayDead = document.getElementById('overlay-dead');
 
+  // Tapping the dimmed area outside the card also resumes (handy on phones)
+  overlayPause.addEventListener('click', (e) => {
+    if (e.target !== overlayPause) return;
+    unlockAudio();
+    pausedByRotate = false;
+    game.setPaused(false);
+    syncDOM();
+  });
   document.getElementById('btn-resume').addEventListener('click', () => {
     unlockAudio();
     pausedByRotate = false;
