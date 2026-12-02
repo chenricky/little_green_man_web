@@ -614,3 +614,27 @@ body.touch-controls-visible .touch-controls { display: block; }
   .toolbar-actions { gap: 4px; }
   .brand img { width: 34px; height: 34px; }
 }
+
+/* The game canvas sits above the WebGL canvas (z-index 1), so the DOM HUD must sit above the canvas in 2D mode too. */
+.hud-top, .audio-hint, .controls-footer { z-index: 3; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 12px);
+  max-width: min(90vw, 460px);
+  padding: 9px 16px;
+  border-radius: 12px;
+  background: rgba(14, 22, 38, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  z-index: 70;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }

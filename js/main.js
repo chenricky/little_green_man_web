@@ -480,6 +480,16 @@
   updateOrientationState();
   syncDOM();
 
+  /* ---------- Small toast (used when the game changes something on its own) ---------- */
+  let toastEl = null, toastTimer = 0;
+  function showToast(msg) {
+    if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; document.body.appendChild(toastEl); }
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 4200);
+  }
+
   /* ---------- Adaptive quality (keeps phones responsive: drop shadows -> lower resolution -> classic 2D) ---------- */
   let qLevel = 0, qSlow = 0, qLast = 0, qStart = 0;
   function adaptQuality(ts) {
@@ -494,7 +504,7 @@
     qLevel++;
     if (qLevel === 1) { game.t3.sun.castShadow = false; game.t3.usePost = false; }
     else if (qLevel === 2) { dprCap = 1; resizeCanvas(); }
-    else if (qLevel === 3) { set3D(false); }
+    else if (qLevel === 3) { set3D(false); showToast('畫面偵測到卡頓，已自動切換為 2D 模式（可按右上角 3D 切回）'); }
   }
 
   /* ---------- Main 60/120fps Loop ---------- */
