@@ -484,7 +484,7 @@
     if (qSlow < 45) return;
     qSlow = 0; qStart = ts; // wait another 3 s before the next step
     qLevel++;
-    if (qLevel === 1) { game.t3.sun.castShadow = false; }
+    if (qLevel === 1) { game.t3.sun.castShadow = false; game.t3.usePost = false; }
     else if (qLevel === 2) { dprCap = 1; resizeCanvas(); }
     else if (qLevel === 3) { set3D(false); }
   }

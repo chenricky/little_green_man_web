@@ -14,23 +14,29 @@ Object.assign(Game.prototype, {
 
   /* ---------------- Setup ---------------- */
   init3D(glCanvas, dpr) {
-    const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: false });
+    const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    // Desktop renders through a post chain (MSAA render target), so the canvas itself needs no antialiasing.
+    const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: coarse && dpr < 2, alpha: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(1);
     renderer.setSize(W * dpr, H * dpr, false);
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;        // terrain is static: only re-render shadows when the level changes
+    renderer.shadowMap.needsUpdate = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;   // soft highlights when rendering straight to screen
+    renderer.toneMappingExposure = 1.02;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(D3.fov, W / H, 10, 4000);
 
-    const hemi = new THREE.HemisphereLight(0xdff2ff, 0x6a5a48, 0.95);
+    const hemi = new THREE.HemisphereLight(0xeaf4ff, 0xd9c2a2, 1.0);
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.55);
+    const sun = new THREE.DirectionalLight(0xfff0d8, 1.4);
     sun.position.set(W / 2 - 220, 620, 380);
     sun.target.position.set(W / 2, 80, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(...(window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? [1024, 1024] : [2048, 2048]));
     const sc = sun.shadow.camera;
-    sc.left = -620; sc.right = 620; sc.top = 420; sc.bottom = -200; sc.near = 50; sc.far = 1600;
+    sc.left = -780; sc.right = 780; sc.top = 470; sc.bottom = -230; sc.near = 50; sc.far = 1700;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 1.2;
     scene.add(sun, sun.target);
@@ -45,7 +51,16 @@ Object.assign(Game.prototype, {
       camX: W / 2,
       yaw: 0,
       lava: [],
+      usePost: !coarse,
+      post: null,
     };
+    // Sky gradient lives in one persistent canvas texture so floor changes can cross-fade smoothly.
+    const skyCv = document.createElement('canvas'); skyCv.width = 4; skyCv.height = 256;
+    this.t3.skyCv = skyCv;
+    this.t3.skyTex = new THREE.CanvasTexture(skyCv);
+    this.t3.skyTex.colorSpace = THREE.SRGBColorSpace;
+    scene.background = this.t3.skyTex;
+    if (!coarse) this.t3.post = FX3.createPost(renderer, W * dpr, H * dpr);
     scene.add(this.t3.scenery);
     this.t3.actorRoot = new THREE.Group();
     scene.add(this.t3.actorRoot);
@@ -57,10 +72,19 @@ Object.assign(Game.prototype, {
     if (!this.t3) return;
     this.t3.dpr = dpr;
     this.t3.renderer.setSize(W * dpr, H * dpr, false);
+    if (this.t3.post) this.t3.post.resize(W * dpr, H * dpr);
   },
 
   /* ---------------- Level geometry ---------------- */
   box(group, x0, x1, y0, y1, material, z0 = -D3.depth / 2, z1 = D3.depth / 2, shadow = true) {
+    const bw = x1 - x0, bh = y1 - y0, bd = z1 - z0;
+    if (group._batch) {
+      // Static terrain: rounded edges, merged into a handful of meshes (far fewer draw calls)
+      let rad = Math.min(3.5, bw / 3, bh / 3, bd / 3);
+      if (rad < 0.6) rad = 0;
+      group._batch.add(FX3.roundedBox(bw, bh, bd, rad), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, material, shadow);
+      return null;
+    }
     const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), material);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     m.castShadow = shadow; m.receiveShadow = true;
@@ -71,6 +95,7 @@ Object.assign(Game.prototype, {
   build3DWorld(world) {
     const L = world.layout;
     const g = new THREE.Group();
+    g._batch = new FX3.Batch();
     const sc = SEASONS[L.isOceanFloor ? 'summer' : L.season];
     const oc = L.isOceanFloor;
     const top = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(240,194,88)') : col(sc.turfMid), roughness: 0.9 });
@@ -104,10 +129,12 @@ Object.assign(Game.prototype, {
       g.add(surf);
       pit._mesh3 = surf;
       if (!isWater) {
-        const light = new THREE.PointLight(0xff6a1a, 1.4, 320, 1.6);
-        light.position.set(pit.x + pit.width / 2, 74, 40);
-        g.add(light);
-        pit._light3 = light;
+        const glow = new THREE.Mesh(new THREE.PlaneGeometry(pit.width * 1.9, 120),
+          new THREE.MeshBasicMaterial({ map: FX3.glowTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.55 }));
+        glow.position.set(pit.x + pit.width / 2, 70, 50);
+        glow.renderOrder = 6;
+        g.add(glow);
+        pit._light3 = glow;
       }
     }
 
@@ -130,8 +157,18 @@ Object.assign(Game.prototype, {
     // Stones
     for (const s of L.stones) {
       const m = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(1, 0),
-        new THREE.MeshStandardMaterial({ color: L.isOceanFloor ? col('rgb(88,128,182)') : col('rgb(120,134,160)'), roughness: 0.55, flatShading: true })
+        FX3.geo('pebble', () => {
+          const pg = new THREE.SphereGeometry(1, 16, 12);
+          const pp = pg.attributes.position;
+          for (let i = 0; i < pp.count; i++) {
+            const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
+            const k = 0.9 + 0.12 * Math.sin(x * 3.1 + 1.3) * Math.cos(y * 2.7 + 0.4) + 0.06 * Math.sin(z * 4.2);
+            pp.setXYZ(i, x * k, y * k * 0.95, z * k);
+          }
+          pg.computeVertexNormals();
+          return pg;
+        }),
+        new THREE.MeshStandardMaterial({ color: L.isOceanFloor ? col('rgb(110,150,200)') : col('rgb(150,160,184)'), roughness: 0.6 })
       );
       m.scale.set(s.width / 2, s.height / 2 + 2, s.width * 0.55);
       m.position.set(s.x + s.width / 2, s.y + s.height / 2 - 2, 0);
@@ -159,7 +196,7 @@ Object.assign(Game.prototype, {
     if (cx1 - cx0 > 1) this.box(g, cx0, cx1, cb.bottomY, cb.bottomY + cb.height, soilDark);
 
     // Ladder / stairs
-    const lad = new THREE.Group();
+    const lad = g;
     const railM = new THREE.MeshStandardMaterial({ color: col('rgb(122,77,38)'), roughness: 0.8 });
     const rungM = new THREE.MeshStandardMaterial({ color: col('rgb(240,186,110)'), roughness: 0.6 });
     const y0 = st.bottomY, y1 = st.topY;
@@ -167,25 +204,25 @@ Object.assign(Game.prototype, {
     for (let y = y0 + 8; y < y1; y += 14) this.box(lad, st.x + 3, st.x + st.width - 3, y - 2.5, y + 2.5, rungM, -3.5, 3.5);
     // dark shaft backing
     this.box(lad, st.x, st.x + st.width, y0, y1, new THREE.MeshStandardMaterial({ color: col('rgb(20,28,46)') }), -D3.depth / 2, -20, false);
-    g.add(lad);
 
     // Goal flag
     const fxp = st.x + st.width / 2, fyp = WC.secondFloorY;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 56, 10), new THREE.MeshStandardMaterial({ color: col('rgb(224,214,196)') }));
-    pole.position.set(fxp, fyp + 28, 0); pole.castShadow = true; g.add(pole);
+    pole.position.set(fxp, fyp + 28, 0); g.add(pole);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 10), new THREE.MeshStandardMaterial({ color: col('rgb(250,204,21)'), emissive: col('rgb(120,90,0)'), emissiveIntensity: 0.5 }));
     knob.position.set(fxp, fyp + 58, 0); g.add(knob);
     const flagGeo = new THREE.PlaneGeometry(30, 14, 10, 1);
     flagGeo.translate(15, 0, 0);
-    const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ color: col('rgb(239,68,68)'), side: THREE.DoubleSide, roughness: 0.7 }));
+    const flag = new THREE.Mesh(flagGeo, FX3.patchWave(new THREE.MeshStandardMaterial({ color: col('rgb(239,68,68)'), side: THREE.DoubleSide, roughness: 0.7 }), 'flag'));
     flag.position.set(fxp, fyp + 47, 0);
     flag.scale.x = L.isOdd ? -1 : 1;
-    flag.castShadow = true;
     g.add(flag);
     world._flag3 = flag;
 
     // Ocean: tinted water volume, rippling surface, god rays, floor caustics, bubbles and proper fish
     if (L.isOceanFloor) this.buildOcean3D(world, g, EXT);
+
+    g._batch.flush(g);
 
     // Grass blades (instanced cones)
     if (world.blades.length) {
@@ -295,17 +332,17 @@ Object.assign(Game.prototype, {
     const segX = 220, segZ = 10;
     const sg = new THREE.PlaneGeometry(xw, Dp, segX, segZ);
     sg.rotateX(-Math.PI / 2);
-    const sm = new THREE.MeshPhysicalMaterial({ color: col('rgb(110,220,250)'), transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide, depthWrite: false });
+    const sm = FX3.patchWave(new THREE.MeshPhysicalMaterial({ color: col('rgb(110,220,250)'), transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide, depthWrite: false }), 'surf');
     const surf = new THREE.Mesh(sg, sm);
     surf.position.set(W / 2, y1, 0);
     surf.renderOrder = 9;
-    O.surf = surf; O.surfBase = Float32Array.from(sg.attributes.position.array);
+    O.surf = surf;
     g.add(surf);
     // bright foam line along the front edge of the surface
-    const foam = new THREE.Mesh(new THREE.PlaneGeometry(xw, 2.6, segX, 1), new THREE.MeshBasicMaterial({ color: 0xf2fdff, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
+    const foam = new THREE.Mesh(new THREE.PlaneGeometry(xw, 2.6, segX, 1), FX3.patchWave(new THREE.MeshBasicMaterial({ color: 0xf2fdff, transparent: true, opacity: 0.95, depthWrite: false, fog: false }), 'foam'));
     foam.position.set(W / 2, y1, Dp / 2 - 0.5);
     foam.renderOrder = 10;
-    O.foam = foam; O.foamBase = Float32Array.from(foam.geometry.attributes.position.array);
+    O.foam = foam;
     g.add(foam);
 
     // God rays
@@ -365,28 +402,7 @@ Object.assign(Game.prototype, {
 
   update3DOcean(w, t) {
     const O = w._ocean3, baseY = WC.oceanWaterY;
-    const off = this.oceanWave.offsets, n = this.oceanWave.count;
-    const waveAt = (x) => {
-      const u = clamp(x / W, 0, 1) * (n - 1), i = Math.floor(u), k = u - i;
-      const a = off[i] || 0, b = off[Math.min(n - 1, i + 1)] || 0;
-      return a + (b - a) * k;
-    };
-    const hgt = (x, z) => Math.sin(x * 0.045 + t * 2.6 + z * 0.03) * 2.1 + Math.cos(x * 0.019 - t * 1.5 + z * 0.05) * 1.5 + Math.sin(x * 0.11 + t * 4.1) * 0.7 + waveAt(x);
-    // surface
-    const sp = O.surf.geometry.attributes.position, sb = O.surfBase;
-    for (let i = 0; i < sp.count; i++) {
-      const x = sb[i * 3] + W / 2, z = sb[i * 3 + 2];
-      sp.setY(i, hgt(x, z));
-    }
-    sp.needsUpdate = true;
-    O.surf.geometry.computeVertexNormals();
-    // foam line follows the front edge
-    const fp = O.foam.geometry.attributes.position, fb = O.foamBase;
-    for (let i = 0; i < fp.count; i++) {
-      const x = fb[i * 3] + W / 2;
-      fp.setY(i, fb[i * 3 + 1] + hgt(x, D3.depth / 2) + 0.4);
-    }
-    fp.needsUpdate = true;
+    // surface + foam are displaced on the GPU (see FX3.patchWave); only splash offsets are uploaded as a uniform
     // rays sway + pulse
     O.rays.forEach((m, i) => {
       m.material.opacity = 0.12 + 0.1 * (0.5 + 0.5 * Math.sin(t * 0.9 + i * 1.7));
@@ -414,20 +430,6 @@ Object.assign(Game.prototype, {
   },
 
   /* ---------------- Sky / far scenery ---------------- */
-  skyTexture(theme) {
-    const c = document.createElement('canvas');
-    c.width = 4; c.height = 256;
-    const x = c.getContext('2d');
-    const g = x.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, `rgb(${theme.top.join(',')})`);
-    g.addColorStop(0.55, `rgb(${theme.mid.join(',')})`);
-    g.addColorStop(1, `rgb(${theme.bottom.join(',')})`);
-    x.fillStyle = g; x.fillRect(0, 0, 4, 256);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  },
-
   buildSceneryFor(theme) {
     const T = this.t3;
     const grp = new THREE.Group();
@@ -469,6 +471,16 @@ Object.assign(Game.prototype, {
       grp.add(cg);
       return cg;
     });
+    // soft cloud shadows on the ground
+    T.cshadows = [0, 1, 2].map(() => {
+      const m = new THREE.Mesh(
+        FX3.geo('cshadowplane', () => { const g = new THREE.PlaneGeometry(260, 110); g.rotateX(-Math.PI / 2); return g; }),
+        new THREE.MeshBasicMaterial({ map: FX3.cloudShadowTex(), transparent: true, opacity: 0.16, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })
+      );
+      m.position.y = WC.groundY + 0.35; m.renderOrder = 1;
+      grp.add(m);
+      return m;
+    });
     // fireflies / motes
     T.motes = this.motes.map((m) => {
       const s = new THREE.Mesh(new THREE.SphereGeometry(m.r * 0.9, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfffac7, transparent: true, opacity: 0.6, fog: false }));
@@ -485,34 +497,42 @@ Object.assign(Game.prototype, {
     const root = new THREE.Group();
     const inner = new THREE.Group();   // lean/rotate here
     root.add(inner);
-    const mats = [];
-    const std = (c, extra = {}) => { const m = new THREE.MeshPhysicalMaterial(Object.assign({ color: col(c), roughness: 0.42, metalness: 0.0, clearcoat: 0.55, clearcoatRoughness: 0.28 }, extra)); mats.push(m); return m; };
-    const outlineMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke), side: THREE.BackSide });
+
+    // Unit geometries are shared by every character (scaled per use); only the 3 colour materials are per-actor.
+    const SPH = FX3.geo('sph24', () => new THREE.SphereGeometry(1, 24, 16));
+    const SPH_S = FX3.geo('sph12', () => new THREE.SphereGeometry(1, 12, 9));
+    const SPH_XS = FX3.geo('sph8', () => new THREE.SphereGeometry(1, 8, 6));
+    const mkStd = (c) => new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.42, metalness: 0.0 });
+    const bodyMat = new THREE.MeshPhysicalMaterial({ color: col(top), roughness: 0.42, metalness: 0.0, clearcoat: 0.5, clearcoatRoughness: 0.3 });
+    const bellyMat = mkStd(bot), footMat = mkStd(foot);
+    const mats = [bodyMat, bellyMat, footMat];
+    // softer outline: stroke colour blended toward the body colour
+    const outlineMat = FX3.mat('ol|' + stroke + '|' + top, () => new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke).lerp(new THREE.Color(top), 0.38), side: THREE.BackSide }));
     const outline = (mesh, k) => { const o = new THREE.Mesh(mesh.geometry, outlineMat); o.scale.setScalar(k); mesh.add(o); return o; };
-    const bodyMat = std(top);
-    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), bodyMat);
-    body.castShadow = true;
+
+    const body = new THREE.Mesh(SPH, bodyMat);
     outline(body, 1.055);
     inner.add(body);
-    // belly tint
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), std(bot));
+    const belly = new THREE.Mesh(SPH, bellyMat);
     belly.scale.set(0.97, 0.55, 0.97); belly.position.y = -0.38;
     inner.add(belly);
-    // eyes
+
+    // eyes (shared materials)
     const eyes = new THREE.Group();
-    const eyeW = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
-    const pupM = new THREE.MeshStandardMaterial({ color: 0x141a2e, roughness: 0.2 });
+    const eyeW = FX3.mat('eyeW', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
+    const pupM = FX3.mat('pupM', () => new THREE.MeshStandardMaterial({ color: 0x141a2e, roughness: 0.2 }));
+    const hlM = FX3.mat('hlM', () => new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const cheekM = FX3.mat('cheekM', () => new THREE.MeshBasicMaterial({ color: 0xff8c9e, transparent: true, opacity: 0.8 }));
+    const mouthM = FX3.mat('mouth|' + stroke, () => new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke) }));
     const eyeSides = [];
     for (const sx of [-1, 1]) {
       const e = new THREE.Group();
-      const ew = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), eyeW);
-      const pu = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), pupM);
+      const ew = new THREE.Mesh(SPH_S, eyeW);
+      const pu = new THREE.Mesh(SPH_S, pupM); pu.scale.setScalar(0.62);
       pu.position.set(sx * -0.04, -0.02, 0.5);
-      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      const hl = new THREE.Mesh(SPH_XS, hlM); hl.scale.setScalar(0.2);
       hl.position.set(pu.position.x - 0.18, 0.2, 1.0);
-      const ring = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), outlineMat);
-      ring.scale.setScalar(1.12);
-      e.add(ring, ew, pu, hl);
+      e.add(ew, pu, hl);
       e.userData = { pu, hl, pbase: pu.position.clone(), hbase: hl.position.clone() };
       e.position.set(sx * w * 0.21, h * 0.05, w * 0.44);
       e.scale.setScalar(w * 0.145 * eyeScale);
@@ -520,25 +540,25 @@ Object.assign(Game.prototype, {
       eyeSides.push(e);
     }
     inner.add(eyes);
-    const cheekM = new THREE.MeshBasicMaterial({ color: 0xff8c9e, transparent: true, opacity: 0.8 });
     for (const sx of [-1, 1]) {
-      const c = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), cheekM);
+      const c = new THREE.Mesh(SPH_XS, cheekM);
       c.scale.set(w * 0.1, w * 0.06, 0.7);
       c.position.set(sx * w * 0.32, -h * 0.1, w * 0.4);
       eyes.add(c);
     }
-    const mouth = new THREE.Mesh(new THREE.TorusGeometry(w * 0.085, w * 0.022, 8, 16, Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke) }));
+    const mouth = new THREE.Mesh(FX3.geo('torus', () => new THREE.TorusGeometry(1, 0.26, 6, 12, Math.PI)), mouthM);
+    mouth.scale.setScalar(w * 0.085);
     mouth.rotation.z = Math.PI; mouth.position.set(0, -h * 0.05, w * 0.51);
     eyes.add(mouth);
-    const mouthO = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke) }));
+    const mouthO = new THREE.Mesh(SPH_S, mouthM);
     mouthO.scale.set(w * 0.075, w * 0.09, 0.8); mouthO.position.set(0, -h * 0.07, w * 0.5); mouthO.visible = false;
     eyes.add(mouthO);
+
     // feet
     const feet = [];
     for (const sx of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(w * 0.17, 16, 12), std(foot));
-      f.castShadow = true;
-      outline(f, 1.14);
+      const f = new THREE.Mesh(SPH_S, footMat);
+      f.scale.setScalar(w * 0.17);
       inner.add(f);
       feet.push(f);
     }
@@ -546,10 +566,12 @@ Object.assign(Game.prototype, {
     let sproutG = null;
     if (sprout) {
       sproutG = new THREE.Group();
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 9, 8), new THREE.MeshStandardMaterial({ color: col('rgb(15,102,46)') }));
+      const stemM = FX3.mat('stem', () => new THREE.MeshStandardMaterial({ color: col('rgb(40,140,70)') }));
+      const leafM = FX3.mat('leaf', () => new THREE.MeshStandardMaterial({ color: col('rgb(110,230,140)'), roughness: 0.5 }));
+      const stem = new THREE.Mesh(FX3.geo('stem', () => new THREE.CylinderGeometry(0.9, 1.2, 9, 6)), stemM);
       stem.position.y = 4.5; sproutG.add(stem);
       for (const sx of [-1, 1]) {
-        const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: col('rgb(70,220,110)'), roughness: 0.5 }));
+        const leaf = new THREE.Mesh(SPH_S, leafM);
         leaf.scale.set(5.8, 2.4, 0.9);
         leaf.position.set(sx * 4.4, 10, 0);
         leaf.rotation.z = sx * -0.55;
@@ -561,9 +583,11 @@ Object.assign(Game.prototype, {
     let petalG = null;
     if (petals) {
       petalG = new THREE.Group();
+      const pA = FX3.mat('petalA', () => new THREE.MeshStandardMaterial({ color: col('rgb(255,170,205)'), roughness: 0.5 }));
+      const pB = FX3.mat('petalB', () => new THREE.MeshStandardMaterial({ color: col('rgb(255,240,248)'), roughness: 0.5 }));
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2;
-        const p = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: i % 2 ? col('rgb(255,153,196)') : col('rgb(255,236,246)'), roughness: 0.5 }));
+        const p = new THREE.Mesh(SPH_S, i % 2 ? pA : pB);
         p.scale.set(4.2, 4.2, 2.2);
         p.position.set(Math.cos(a) * 9, Math.sin(a) * 9, 0);
         petalG.add(p);
@@ -573,23 +597,32 @@ Object.assign(Game.prototype, {
     // wings (pixie)
     const wingL = [];
     if (wings) {
+      const wingM = FX3.mat('wing', () => new THREE.MeshStandardMaterial({ color: 0xdff6ff, transparent: true, opacity: 0.75, roughness: 0.2 }));
       for (const sx of [-1, 1]) {
-        const wg = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: 0xdff6ff, transparent: true, opacity: 0.75, roughness: 0.2 }));
+        const wg = new THREE.Mesh(SPH_S, wingM);
         wg.scale.set(w * 0.5, w * 0.28, 0.5);
         wingL.push([wg, sx]);
         inner.add(wg);
       }
     }
-    // hands (for hanging / stairs)
+    // hands (for hanging / stairs / arm swing) share the body material
     const hands = [];
     for (const sx of [-1, 1]) {
-      const hd = new THREE.Mesh(new THREE.SphereGeometry(w * 0.14, 12, 10), std(top));
-      outline(hd, 1.15);
+      const hd = new THREE.Mesh(SPH_S, bodyMat);
+      hd.scale.setScalar(w * 0.14);
       hd.visible = false;
       inner.add(hd);
       hands.push(hd);
     }
-    root.userData = { mouth, mouthO, w, h, inner, body, belly, bodyMat, eyes, eyeSides, feet, sprout: sproutG, petals: petalG, wingL, hands, mats, opts };
+    root.userData = { mouth, mouthO, w, h, inner, body, belly, bodyMat, eyes, eyeSides, feet, sprout: sproutG, petals: petalG, wingL, hands, mats, opts, oy: 0 };
+
+    // Soft contact shadow (replaces real-time character shadows: cheaper and gentler)
+    const sh = new THREE.Mesh(
+      FX3.geo('shadowplane', () => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; }),
+      new THREE.MeshBasicMaterial({ map: FX3.blobShadowTex(), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    );
+    sh.renderOrder = 2;
+    root.userData.shadow = sh;
     this.fitBlob(root, 1, 1);
     return root;
   },
@@ -662,12 +695,25 @@ Object.assign(Game.prototype, {
     }
   },
 
+  /** Highest walkable surface under (cx, y) - used to drop soft shadows onto the right platform. */
+  surfaceBelow3(cx, y) {
+    const L = this.world.layout;
+    let best = null;
+    const take = (top) => { if (top <= y + 4 && (best === null || top > best)) best = top; };
+    if (L.isOverSolidGround(cx - 3, 6)) take(WC.groundY);
+    const sf = L.secondFloor, st = L.stairs;
+    if (cx >= sf.x && cx <= sf.x + sf.width && !(cx > st.x && cx < st.x + st.width)) take(sf.bottomY + sf.height);
+    for (const s of L.stones) if (cx >= s.x && cx <= s.x + s.width) take(s.y + s.height);
+    return best;
+  },
+
   getActor(ent, builder) {
     const T = this.t3;
     let a = T.actors.get(ent);
     if (!a) {
       a = builder();
       T.actorRoot.add(a);
+      if (a.userData.shadow) T.actorRoot.add(a.userData.shadow);
       T.actors.set(ent, a);
     }
     a.userData.seen = this.t3.frameId;
@@ -700,6 +746,7 @@ Object.assign(Game.prototype, {
       const walkHop = (p.grounded && Math.abs(p.vx) > 1 && !hanging) ? Math.abs(Math.sin(p.walkCycle)) * 2.6 : 0;
       const jitter = fl.lowGrip ? Math.sin(t * 42) * 1.05 : 0;
       a.position.set(p.x + w / 2 + jitter, p.y + walkHop + oyOld, 0);
+      u.oy = oyOld;
       a.scale.setScalar(p.appearScale);
       // face direction (smoothed) + a bit of 3/4 turn
       const targetYaw = p.onStairs ? 0 : (hanging ? 0.15 * p.facing : p.facing * 0.42);
@@ -786,6 +833,7 @@ Object.assign(Game.prototype, {
       const u = a.userData;
       const bob = c.moving ? Math.abs(Math.sin(c.walkCycle)) * 2.4 : 0;
       a.position.set(c.x + (leaveOff ? leaveOff[0] : 0), c.y + bob + oyOld + (leaveOff ? leaveOff[1] : 0), 0);
+      u.oy = oyOld;
       a.scale.setScalar(scale);
       u.inner.rotation.set(0, c.facing * 0.45, -c.lean, 'YXZ');
       this.fitBlob(a, c.sqX, c.sqY);
@@ -806,11 +854,27 @@ Object.assign(Game.prototype, {
       comp(c, 1 - k, 1 - 0.55 * k, [-c.facing * 18 * easeOutCubic(k), 42 * easeOutCubic(k)]);
     }
 
+    // Soft contact shadows under every character
+    for (const a of T.actors.values()) {
+      const u = a.userData, sh = u.shadow;
+      if (!sh) continue;
+      const feetY = a.position.y - (u.oy || 0), cx = a.position.x;
+      const surf = a.visible ? this.surfaceBelow3(cx, feetY) : null;
+      if (surf === null) { sh.visible = false; continue; }
+      const gap = Math.max(0, feetY - surf);
+      sh.visible = true;
+      sh.position.set(cx, surf + (u.oy || 0) + 0.7, 0);
+      const k = 1 - Math.min(0.5, gap / 180);
+      sh.scale.set(u.w * 1.5 * k * a.scale.x, 1, u.w * 1.05 * k * a.scale.x);
+      sh.material.opacity = 0.95 * (1 - Math.min(0.85, gap / 150)) * (u.bodyMat.opacity === undefined ? 1 : u.bodyMat.opacity);
+    }
+
     // Remove actors no longer present
     for (const [ent, a] of T.actors) {
       if (a.userData.seen !== T.frameId) {
         T.actorRoot.remove(a);
-        a.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        if (a.userData.shadow) { T.actorRoot.remove(a.userData.shadow); a.userData.shadow.material.dispose(); }
+        for (const m of a.userData.mats) m.dispose();   // geometry is shared - never disposed
         T.actors.delete(ent);
       }
     }
@@ -823,7 +887,11 @@ Object.assign(Game.prototype, {
     const live = [];
     const place = (w, oy) => {
       let g = T.worlds.get(w);
-      if (!g) { g = this.build3DWorld(w); T.scene.add(g); T.worlds.set(w, g); }
+      if (!g) {
+        g = this.build3DWorld(w); T.scene.add(g); T.worlds.set(w, g);
+        T.renderer.shadowMap.needsUpdate = true;
+        try { T.renderer.compile(T.scene, T.camera); } catch (e) { /* precompile is best-effort */ }   // avoid first-use shader hitches
+      }
       g.position.y = oy;
       g.visible = true;
       live.push(w);
@@ -834,7 +902,7 @@ Object.assign(Game.prototype, {
           if (pit.kind === 'water') m.position.y = 46 + Math.sin(t * 3 + pit.x) * 1.4 + (hz.wave ? hz.wave.offsets[8] * 0.2 : 0);
           else m.material.emissiveIntensity = 0.9 + 0.35 * Math.sin(t * 9 + pit.x);
         }
-        if (pit._light3) pit._light3.intensity = (hz.state === 'idle' ? 1.0 : 2.2) + 0.4 * Math.sin(t * 11);
+        if (pit._light3) pit._light3.material.opacity = (hz.state === 'idle' ? 0.45 : 0.9) + 0.1 * Math.sin(t * 11 + pit.x);
         const j = hz._jet3;
         if (j) {
           const show = hz.state !== 'idle' && hz.jetTop > 56;
@@ -848,14 +916,6 @@ Object.assign(Game.prototype, {
           }
         }
       }
-      if (w._flag3) {
-        const f = w._flag3, pos = f.geometry.attributes.position;
-        if (!f.userData.base) f.userData.base = Float32Array.from(pos.array);
-        const b = f.userData.base;
-        for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(t * 5 - b[i * 3] * 0.22) * 3 * (b[i * 3] / 30));
-        pos.needsUpdate = true;
-        f.geometry.computeVertexNormals();
-      }
       this.update3DBlades(w);
       if (w._ocean3) this.update3DOcean(w, t);
     };
@@ -865,6 +925,7 @@ Object.assign(Game.prototype, {
     } else {
       place(this.world, 0);
     }
+    if (tr && tr.t < WC.transSinkDur + WC.transDropDur) T.renderer.shadowMap.needsUpdate = true;   // terrain is sliding between floors
     // drop anything not live
     for (const [w, g] of T.worlds) {
       if (!live.includes(w)) {
@@ -885,6 +946,20 @@ Object.assign(Game.prototype, {
     const world = this.world;
     let theme = world.skyTheme;
     if (this.skyFade && this.skyFade.t > 0.5) theme = this.skyFade.to;
+    // smooth sky colour cross-fade between floors (scenery pops at the midpoint, the gradient never does)
+    {
+      const from = this.skyFade ? this.skyFade.from : world.skyTheme, to = this.skyFade ? this.skyFade.to : world.skyTheme;
+      const k = this.skyFade ? clamp(this.skyFade.t, 0, 1) : 0;
+      const key = SKY_THEMES.indexOf(from) + '|' + SKY_THEMES.indexOf(to) + '|' + Math.round(k * 40);
+      if (T.skyPaint !== key) {
+        T.skyPaint = key;
+        const x = T.skyCv.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
+        const mix = (a, b) => `rgb(${[0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * k)).join(',')})`;
+        gr.addColorStop(0, mix(from.top, to.top)); gr.addColorStop(0.55, mix(from.mid, to.mid)); gr.addColorStop(1, mix(from.bottom, to.bottom));
+        x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
+        T.skyTex.needsUpdate = true;
+      }
+    }
 
     // transition offsets (same maths as the 2D renderer)
     let oyOld = 0, nOy = 0;
@@ -896,20 +971,20 @@ Object.assign(Game.prototype, {
     // Sky + far scenery (rebuild only when theme changes)
     if (T.skyKey !== theme) {
       T.skyKey = theme;
-      if (T.skyTex) T.skyTex.dispose();
-      T.skyTex = this.skyTexture(theme);
-      T.scene.background = T.skyTex;
       T.scene.remove(T.scenery);
       T.scenery.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       T.scenery = this.buildSceneryFor(theme);
       T.scene.add(T.scenery);
       T.scene.fog = new THREE.Fog(col(theme.bottom), 900, 2200);
       const night = theme.stars;
-      T.hemi.intensity = night ? 0.55 : 0.95;
-      T.hemi.color.set(night ? 0x9aa6ff : 0xdff2ff);
-      T.sun.intensity = night ? 0.8 : 1.55;
-      T.sun.color.set(night ? 0xaab8ff : 0xffffff);
+      T.hemi.intensity = night ? 0.6 : 1.0;
+      T.hemi.color.set(night ? 0x9aa6ff : 0xeaf4ff);
+      T.hemi.groundColor.set(night ? 0x4a4060 : 0xd9c2a2);
+      T.sun.intensity = night ? 0.8 : 1.4;
+      T.sun.color.set(night ? 0xaab8ff : 0xfff0d8);
     }
+    // slow cloud shadows gliding across the ground
+    if (T.cshadows) T.cshadows.forEach((m, i) => { m.position.x = ((t * (7 + i * 3) + i * 420) % (W + 700)) - 350; m.position.z = (i % 2 ? 26 : -26); m.visible = !world.layout.isOceanFloor; });
     // drifting clouds / motes
     if (T.clouds) this.clouds.forEach((c, i) => T.clouds[i].position.set(c.x + this.parallaxX * 0.3 - 80, c.y + 40, -380 - i * 22));
     if (T.motes) this.motes.forEach((m, i) => {
@@ -928,14 +1003,18 @@ Object.assign(Game.prototype, {
     const dist = (H / 2) / Math.tan(THREE.MathUtils.degToRad(D3.fov / 2)) * 0.80;
     const cam = T.camera;
     const sh = this.shake > 0.1 ? this.shake : 0;
-    cam.position.set(T.camX + rand(-sh, sh), H / 2 + 90 + rand(-sh, sh), dist + 110);
+    // gentle "breathing" camera drift keeps the scene alive without being distracting
+    const bx = Math.sin(t * 0.37) * 3.2, by = Math.sin(t * 0.55) * 2.0;
+    cam.position.set(T.camX + bx + rand(-sh, sh), H / 2 + 90 + by + rand(-sh, sh), dist + 110);
     cam.lookAt(T.camX, H / 2 - 25, 0);
     cam.updateMatrixWorld();
-    // sun follows camera for shadows
-    T.sun.position.set(T.camX - 220, 640, 400);
-    T.sun.target.position.set(T.camX, 80, 0);
 
-    T.renderer.render(T.scene, cam);
+    // GPU wave uniforms (ocean surface, foam, flag)
+    FX3.U.uTime.value = t;
+    FX3.U.uOff.value.set(this.oceanWave.offsets);
+
+    if (T.post && T.usePost) T.post.render(T.scene, cam);
+    else { T.renderer.setRenderTarget(null); T.renderer.render(T.scene, cam); }
 
     // 2D overlay: map the z=0 plane onto the canvas so particles/weather/badges line up with the 3D scene
     const cw = W * dpr, ch = H * dpr;
