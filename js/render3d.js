@@ -73,9 +73,9 @@ Object.assign(Game.prototype, {
     const g = new THREE.Group();
     const sc = SEASONS[L.isOceanFloor ? 'summer' : L.season];
     const oc = L.isOceanFloor;
-    const top = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(232,200,134)') : col(sc.turfMid), roughness: 0.9 });
-    const topLight = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(244,218,160)') : col(sc.turfTop), roughness: 0.85 });
-    const soil = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(184,146,92)') : col('rgb(120,78,44)'), roughness: 0.95 });
+    const top = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(240,194,88)') : col(sc.turfMid), roughness: 0.9 });
+    const topLight = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(252,214,118)') : col(sc.turfTop), roughness: 0.85 });
+    const soil = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(208,152,58)') : col('rgb(120,78,44)'), roughness: 0.95 });
     const soilDark = new THREE.MeshStandardMaterial({ color: col('rgb(84,52,28)'), roughness: 1 });
     const plank = new THREE.MeshStandardMaterial({ color: col('rgb(150,102,56)'), roughness: 0.8 });
 
@@ -236,7 +236,7 @@ Object.assign(Game.prototype, {
       a = 1 - Math.abs(a) / 3;               // ridge lines
       a = Math.pow(Math.max(0, a), 5.5);
       const i = (y * cs + x) * 4;
-      img.data[i] = 200; img.data[i + 1] = 245; img.data[i + 2] = 255; img.data[i + 3] = Math.min(255, a * 330);
+      img.data[i] = 255; img.data[i + 1] = 238; img.data[i + 2] = 168; img.data[i + 3] = Math.min(255, a * 330);
     }
     cx.putImageData(img, 0, 0);
     const caustic = new THREE.CanvasTexture(cc); caustic.wrapS = caustic.wrapT = THREE.RepeatWrapping; caustic.colorSpace = THREE.SRGBColorSpace;
@@ -258,8 +258,8 @@ Object.assign(Game.prototype, {
     rx.fillStyle = rh; rx.fillRect(0, 0, 64, 128);
     const ray = new THREE.CanvasTexture(rc);
     this._oceanTex = {
-      back: grad([[0, 'rgba(64,205,240,0.50)'], [0.5, 'rgba(24,140,215,0.66)'], [1, 'rgba(8,80,160,0.82)']]),
-      veil: grad([[0, 'rgba(70,210,245,0.14)'], [0.5, 'rgba(30,150,225,0.24)'], [1, 'rgba(10,92,163,0.40)']]),
+      back: grad([[0, 'rgba(64,205,240,0.50)'], [0.5, 'rgba(24,140,215,0.66)'], [1, 'rgba(8,80,160,0.58)']]),
+      veil: grad([[0, 'rgba(70,210,245,0.14)'], [0.5, 'rgba(30,150,225,0.24)'], [1, 'rgba(10,92,163,0.18)']]),
       caustic, bubble, ray,
     };
     return this._oceanTex;

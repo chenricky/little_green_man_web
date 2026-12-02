@@ -337,6 +337,19 @@ Object.assign(Game.prototype, {
     return hz.state === 'erupting' || (hz.state === 'subsiding' && hz.jetTop > WC.groundY + 26);
   },
 
+  /** Hop arc (in px above the ground) for something whose centre is at cx: lifts it over a pit gap, 0 elsewhere. */
+  pitHopOffset(cx) {
+    let best = 0;
+    for (const pit of this.world.layout.pits) {
+      const x0 = pit.x - 24, x1 = pit.x + pit.width + 24;
+      if (cx > x0 && cx < x1) {
+        const s = (cx - x0) / (x1 - x0);
+        best = Math.max(best, 4 * s * (1 - s) * (22 + pit.width * 0.16));
+      }
+    }
+    return best;
+  },
+
   blockingPitAhead(x, width, walkDir) {
     for (const hz of this.world.hazards) {
       if (!this.hazardBlocking(hz)) continue;
@@ -555,12 +568,17 @@ Object.assign(Game.prototype, {
         r.waiting = blockedByPit || blockedByQueue;
         if (r.waiting) {
           if (!wasWaiting) { r.sqX = 1.16; r.sqY = 0.86; }
+          r.y = WC.groundY; r.air = false;
         } else {
           if (wasWaiting) { r.sqX = 0.88; r.sqY = 1.15; }
           r.x += r.vx * dt;
-          r.walkCycle += dt * 14;
+          const hop = this.pitHopOffset(r.x + WC.redWidth / 2);
+          r.y = WC.groundY + hop;
+          if (hop > 0.5) { if (!r.air) { r.air = true; r.sqX = 0.84; r.sqY = 1.22; } }
+          else if (r.air) { r.air = false; r.sqX = 1.28; r.sqY = 0.78; this.spawnDust(r.x + WC.redWidth / 2, WC.groundY, 6, 'rgba(252,173,173,0.86)'); }
+          if (!r.air) r.walkCycle += dt * 14;
           r.dust += dt;
-          if (r.dust >= 0.24) {
+          if (r.dust >= 0.24 && !r.air) {
             r.dust = 0;
             this.spawnDust(r.x + WC.redWidth / 2 - r.walkDir * 8, WC.groundY + 1, 1, 'rgba(250,184,184,0.6)');
           }
@@ -626,10 +644,15 @@ Object.assign(Game.prototype, {
         f.waiting = blockedByPit || blockedByQueue;
         if (f.waiting) {
           if (!wasWaiting) { f.sqX = 1.18; f.sqY = 0.84; }
+          f.y = WC.groundY; f.air = false;
         } else {
           if (wasWaiting) { f.sqX = 0.86; f.sqY = 1.18; }
           f.x += f.vx * dt;
-          f.walkCycle += dt * 11.5;
+          const hop = this.pitHopOffset(f.x + 13);
+          f.y = WC.groundY + hop;
+          if (hop > 0.5) { if (!f.air) { f.air = true; f.sqX = 0.84; f.sqY = 1.22; } }
+          else if (f.air) { f.air = false; f.sqX = 1.26; f.sqY = 0.8; this.spawnDust(f.x + 13, WC.groundY, 6, 'rgba(255,235,115,0.9)'); }
+          if (!f.air) f.walkCycle += dt * 11.5;
           f.sparkle += dt;
           if (f.sparkle >= 0.22) {
             f.sparkle = 0;

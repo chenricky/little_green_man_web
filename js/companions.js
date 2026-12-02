@@ -241,7 +241,7 @@ Object.assign(Game.prototype, {
           const airborne = !snap.grounded && (snap.y > WC.groundY + 3 || !L.isOverSolidGround(snap.x, WC.playerWidth));
           let tx, ty;
           if (airborne) { tx = snap.x + WC.playerWidth / 2; ty = snap.y; }
-          else { tx = this.safeRestX(c.slot.landIdx, snap.facing); ty = Math.max(WC.groundY, snap.y); }
+          else { tx = this.safeRestX(c.slot.landIdx, snap.facing); ty = Math.max(WC.groundY, snap.y) + (snap.y <= WC.groundY + 3 ? this.pitHopOffset(c.x) : 0); }
           c.x += (tx - c.x) * Math.min(1, dt * (airborne ? 18 : 11.5));
           c.y += (ty - c.y) * Math.min(1, dt * (airborne ? 20 : 14));
           if (!c.wasGrounded && tGrounded && c.y <= WC.groundY + 4) { c.sqX = 1.24; c.sqY = 0.78; }
