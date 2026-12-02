@@ -386,7 +386,7 @@ GFX.renderLevelLayer = function (layout) {
   sc.save();
   sc.setTransform(1, 0, 0, 1, 0, 0);
   sc.globalCompositeOperation = 'source-atop';
-  sc.fillStyle = 'rgba(8,18,30,0.5)';
+  sc.fillStyle = 'rgba(8,18,30,0.58)';
   sc.fillRect(0, 0, solid.canvas.width, solid.canvas.height);
   sc.restore();
   layer.solid = solid;

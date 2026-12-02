@@ -75,11 +75,11 @@ Object.assign(Game.prototype, {
   depthVec(scale = 1) {
     if (!this.mode25) return { x: 0, y: 0 };
     const nx = clamp((this.p.x + WC.playerWidth / 2 - W / 2) / (W / 2), -1, 1);
-    return { x: -nx * 11 * scale, y: 9 * scale };
+    return { x: -nx * 22 * scale, y: 17 * scale };
   },
 
   // Draw fn() as a stack of darkened slices behind itself (thickness for characters), then a ground shadow.
-  drawThick(ctx, fn, depth = 0.55, slices = 3) {
+  drawThick(ctx, fn, depth = 0.7, slices = 4) {
     if (this.mode25 && ('filter' in ctx)) {
       const v = this.depthVec(depth);
       ctx.save();
@@ -264,7 +264,7 @@ Object.assign(Game.prototype, {
 
     // Static level layer (with 2.5D extruded depth behind it)
     if (this.mode25 && world.layer.solid) {
-      const v = this.depthVec(1), N = 8;
+      const v = this.depthVec(1), N = 14;
       for (let k = N; k >= 1; k--) {
         ctx.save();
         ctx.translate(v.x * k / N, v.y * k / N);
