@@ -78,21 +78,37 @@ Object.assign(Game.prototype, {
     return { x: -nx * 22 * scale, y: 17 * scale };
   },
 
-  // Draw fn() as a stack of darkened slices behind itself (thickness for characters), then a ground shadow.
-  drawThick(ctx, fn, depth = 0.7, slices = 4) {
+  // Draw fn(ctx) normally, preceded by a solid dark extrusion trailing behind it (thickness for characters).
+  // The sprite is rendered once to a small offscreen canvas, flattened to a single tone with ONE filter pass,
+  // then stamped at small offsets - so the slices merge into a smooth solid instead of stacked stripes.
+  drawThick(ctx, fn, cx, cy, depth = 0.7, slices = 9) {
     if (this.mode25 && ('filter' in ctx)) {
+      const K = 2, S = 120;
+      if (!this._thick) {
+        const mk = () => { const c = document.createElement('canvas'); c.width = c.height = S * K; return c; };
+        this._thick = { a: mk(), b: mk() };
+        this._thick.ac = this._thick.a.getContext('2d');
+        this._thick.bc = this._thick.b.getContext('2d');
+      }
+      const T = this._thick;
+      T.ac.setTransform(1, 0, 0, 1, 0, 0);
+      T.ac.clearRect(0, 0, S * K, S * K);
+      T.ac.setTransform(K, 0, 0, -K, -(cx - S / 2) * K, (cy + S / 2) * K);
+      fn(T.ac);
+      T.bc.clearRect(0, 0, S * K, S * K);
+      T.bc.filter = 'contrast(0) sepia(1) hue-rotate(75deg) saturate(1.4) brightness(0.42)';
+      T.bc.drawImage(T.a, 0, 0);
+      T.bc.filter = 'none';
       const v = this.depthVec(depth);
-      ctx.save();
-      ctx.filter = 'brightness(0.45)';
       for (let k = slices; k >= 1; k--) {
         ctx.save();
-        ctx.translate(v.x * k / slices, v.y * k / slices);
-        fn();
+        ctx.translate(cx - S / 2 + v.x * k / slices, cy + S / 2 + v.y * k / slices);
+        ctx.scale(1 / K, -1 / K);
+        ctx.drawImage(T.b, 0, 0);
         ctx.restore();
       }
-      ctx.restore();
     }
-    fn();
+    fn(ctx);
   },
 
   drawContactShadow(ctx, cx, y, w) {
@@ -188,8 +204,8 @@ Object.assign(Game.prototype, {
     }
 
     // Enemies
-    for (const r of this.reds) { this.drawContactShadow(ctx, r.x + WC.redWidth / 2, r.y, WC.redWidth); this.drawThick(ctx, () => this.drawRed(ctx, r)); }
-    for (const f of this.flowers) this.drawThick(ctx, () => this.drawFlower(ctx, f));
+    for (const r of this.reds) { this.drawContactShadow(ctx, r.x + WC.redWidth / 2, r.y, WC.redWidth); this.drawThick(ctx, (c) => this.drawRed(c, r), r.x + WC.redWidth / 2, r.y + WC.redHeight / 2); }
+    for (const f of this.flowers) this.drawThick(ctx, (c) => this.drawFlower(c, f), f.x + 13, f.y + 14);
 
     // Player + companions (ride with old world during floor transition)
     ctx.save();
@@ -205,7 +221,7 @@ Object.assign(Game.prototype, {
     ctx.globalAlpha *= this.p.alpha;
     for (const c of this.companions) { if (!c.hidden && !c.slot.flying) this.drawCompanion(ctx, c); }
     if (this.p.grounded) this.drawContactShadow(ctx, this.p.x + WC.playerWidth / 2, this.p.y, WC.playerWidth);
-    this.drawThick(ctx, () => this.drawPlayer(ctx));
+    this.drawThick(ctx, (c) => this.drawPlayer(c), this.p.x + WC.playerWidth / 2, this.p.y + WC.playerHeight / 2);
     for (const c of this.companions) { if (!c.hidden && c.slot.flying) this.drawCompanion(ctx, c); }
     ctx.restore();
     ctx.restore();
