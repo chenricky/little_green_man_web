@@ -70,6 +70,39 @@ Object.assign(Game.prototype, {
     if (p.blink < -0.11) p.blink = rand(2.2, 4.8);
   },
 
+  /* ---------------- 2.5D helpers ---------------- */
+  // Extrusion direction shifts with the player's x so the scene appears to have real depth (look-around parallax).
+  depthVec(scale = 1) {
+    if (!this.mode25) return { x: 0, y: 0 };
+    const nx = clamp((this.p.x + WC.playerWidth / 2 - W / 2) / (W / 2), -1, 1);
+    return { x: -nx * 11 * scale, y: 9 * scale };
+  },
+
+  // Draw fn() as a stack of darkened slices behind itself (thickness for characters), then a ground shadow.
+  drawThick(ctx, fn, depth = 0.55, slices = 3) {
+    if (this.mode25 && ('filter' in ctx)) {
+      const v = this.depthVec(depth);
+      ctx.save();
+      ctx.filter = 'brightness(0.45)';
+      for (let k = slices; k >= 1; k--) {
+        ctx.save();
+        ctx.translate(v.x * k / slices, v.y * k / slices);
+        fn();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    fn();
+  },
+
+  drawContactShadow(ctx, cx, y, w) {
+    if (!this.mode25) return;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6,14,24,0.30)';
+    GFX.ellipse(ctx, cx + this.depthVec(0.5).x * 0.5, y + 1, w * 0.62, w * 0.17); ctx.fill();
+    ctx.restore();
+  },
+
   /* ---------------- Main draw ---------------- */
   draw(ctx) {
     const tr = this.transition;
@@ -107,7 +140,8 @@ Object.assign(Game.prototype, {
     }
     GFX.drawSun(ctx, theme, t, world.layout.season);
 
-    for (const c of this.clouds) GFX.drawCloud(ctx, c.x + this.parallaxX * 0.3, c.y, c.s, c.a);
+    const dv = this.depthVec(1);
+    for (const c of this.clouds) GFX.drawCloud(ctx, c.x + this.parallaxX * 0.3 + dv.x * 0.6, c.y + dv.y * 0.4, c.s, c.a);
 
     // Birds
     for (const b of this.birds) {
@@ -122,8 +156,8 @@ Object.assign(Game.prototype, {
       ctx.restore();
     }
 
-    GFX.drawMountains(ctx, theme.hillFar, this.parallaxX * 0.55);
-    GFX.drawHills(ctx, theme.hillNear, this.parallaxX * 1.15, 150, 28);
+    GFX.drawMountains(ctx, theme.hillFar, this.parallaxX * 0.55 + dv.x * 1.2);
+    GFX.drawHills(ctx, theme.hillNear, this.parallaxX * 1.15 + dv.x * 2.2, 150, 28);
     for (const m of this.motes) {
       ctx.fillStyle = `rgba(255,250,199,${0.28 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2.2 + m.ph))})`;
       GFX.circle(ctx, m.bx + Math.sin(t * m.sp + m.ph) * m.ax, m.by + Math.cos(t * m.sp * 0.8 + m.ph) * m.ay, m.r); ctx.fill();
@@ -154,8 +188,8 @@ Object.assign(Game.prototype, {
     }
 
     // Enemies
-    for (const r of this.reds) this.drawRed(ctx, r);
-    for (const f of this.flowers) this.drawFlower(ctx, f);
+    for (const r of this.reds) { this.drawContactShadow(ctx, r.x + WC.redWidth / 2, r.y, WC.redWidth); this.drawThick(ctx, () => this.drawRed(ctx, r)); }
+    for (const f of this.flowers) this.drawThick(ctx, () => this.drawFlower(ctx, f));
 
     // Player + companions (ride with old world during floor transition)
     ctx.save();
@@ -170,7 +204,8 @@ Object.assign(Game.prototype, {
     ctx.save();
     ctx.globalAlpha *= this.p.alpha;
     for (const c of this.companions) { if (!c.hidden && !c.slot.flying) this.drawCompanion(ctx, c); }
-    this.drawPlayer(ctx);
+    if (this.p.grounded) this.drawContactShadow(ctx, this.p.x + WC.playerWidth / 2, this.p.y, WC.playerWidth);
+    this.drawThick(ctx, () => this.drawPlayer(ctx));
     for (const c of this.companions) { if (!c.hidden && c.slot.flying) this.drawCompanion(ctx, c); }
     ctx.restore();
     ctx.restore();
@@ -227,7 +262,16 @@ Object.assign(Game.prototype, {
       }
     }
 
-    // Static level layer
+    // Static level layer (with 2.5D extruded depth behind it)
+    if (this.mode25 && world.layer.solid) {
+      const v = this.depthVec(1), N = 8;
+      for (let k = N; k >= 1; k--) {
+        ctx.save();
+        ctx.translate(v.x * k / N, v.y * k / N);
+        GFX.blitLayer(ctx, world.layer.solid);
+        ctx.restore();
+      }
+    }
     GFX.blitLayer(ctx, world.layer);
 
     // Pit hazards: jets first, then wave/flame surfaces on top

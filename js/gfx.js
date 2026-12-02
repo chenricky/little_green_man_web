@@ -375,6 +375,21 @@ GFX.renderLevelLayer = function (layout) {
   GFX.paintSecondFloor(ctx, layout);
   GFX.paintStairs(ctx, layout.stairs);
   for (const s of layout.stones) GFX.paintStone(ctx, s, layout.isOceanFloor ? 'summer' : layout.season);
+
+  // 2.5D: darkened silhouette of the solid geometry (no chasms), stacked behind the level to fake depth.
+  const solid = GFX.makeLayer(2);
+  const sc = solid.ctx;
+  for (const seg of layout.groundSegments) GFX.paintGroundSegment(sc, seg, layout);
+  GFX.paintSecondFloor(sc, layout);
+  GFX.paintStairs(sc, layout.stairs);
+  for (const s of layout.stones) GFX.paintStone(sc, s, layout.isOceanFloor ? 'summer' : layout.season);
+  sc.save();
+  sc.setTransform(1, 0, 0, 1, 0, 0);
+  sc.globalCompositeOperation = 'source-atop';
+  sc.fillStyle = 'rgba(8,18,30,0.5)';
+  sc.fillRect(0, 0, solid.canvas.width, solid.canvas.height);
+  sc.restore();
+  layer.solid = solid;
   return layer;
 };
 

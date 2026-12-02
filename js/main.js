@@ -99,6 +99,17 @@
   const btnPause = document.getElementById('btn-pause');
   const btnRestart = document.getElementById('btn-restart');
 
+  const btn25 = document.getElementById('btn-25d');
+  let saved25 = '1';
+  try { saved25 = localStorage.getItem('lgm-25d') || '1'; } catch (e) {}
+  game.mode25 = saved25 !== '0';
+  btn25.classList.toggle('lofi-on', game.mode25);
+  btn25.addEventListener('click', () => {
+    game.mode25 = !game.mode25;
+    btn25.classList.toggle('lofi-on', game.mode25);
+    try { localStorage.setItem('lgm-25d', game.mode25 ? '1' : '0'); } catch (e) {}
+  });
+
   btnLofi.addEventListener('click', () => {
     unlockAudio();
     audio.setBgmEnabled(!audio.bgmEnabled);
