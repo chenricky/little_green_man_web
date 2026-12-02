@@ -539,6 +539,13 @@ Object.assign(Game.prototype, {
     const pr = { x: p.x, y: p.y, w: WC.playerWidth, h: WC.playerHeight };
     for (let i = this.reds.length - 1; i >= 0; i--) {
       const r = this.reds[i];
+      if (r.dead) {
+        // flattened by a stomp: stay squashed for a moment, then vanish
+        r.deadT += dt;
+        r.sqX = 1.6; r.sqY = 0.2; r.vx = 0; r.waiting = false; r.y = Math.min(r.y, WC.groundY);
+        if (r.deadT > 0.42) this.reds.splice(i, 1);
+        continue;
+      }
       r.sqX += (1 - r.sqX) * Math.min(1, dt * 14);
       r.sqY += (1 - r.sqY) * Math.min(1, dt * 14);
 
@@ -589,9 +596,39 @@ Object.assign(Game.prototype, {
       if (r.x < -WC.redWidth - 14 || r.x > W + 14) { this.reds.splice(i, 1); continue; }
 
       if (pr.x < r.x + WC.redWidth && pr.x + pr.w > r.x && pr.y < r.y + WC.redHeight && pr.y + pr.h > r.y) {
+        // Drop (or jump) onto the little red man from above to squash it!
+        const stomp = p.state !== 'hanging' && !p.onStairs && !p.grounded && p.vy < -10 && p.y >= r.y + 4;
+        if (stomp) { this.stompRed(r); continue; }
         if (p.invuln <= 0) this.applyHit('-10');
       }
     }
+  },
+
+  stompRed(r) {
+    const p = this.p;
+    r.dead = true; r.deadT = 0; r.landed = true; r.waiting = false; r.air = false;
+    r.y = WC.groundY;
+    this.cleanStreak++;
+    const gain = Math.round(10 * this.comboMultiplier);
+    this.score += gain;
+    this.scoreGoodTimer = 0.55;
+    // bounce the little green man back up
+    p.vy = 360; p.grounded = false; p.coyote = 0;
+    p.happyEye = 0.6; p.goodFlash = 0.2; p.sproutVel += 6;
+    p.invuln = Math.max(p.invuln, 0.35);
+    this.squash(0.78, 1.28);
+    this.hitstop = 0.05;
+    this.shake = Math.max(this.shake, 3.4);
+    const rx = r.x + WC.redWidth / 2, ry = WC.groundY + 8;
+    this.spawnDust(rx, WC.groundY, 14, 'rgba(250,120,120,0.9)');
+    this.spawnSparkles(rx, ry, '#ff6b6b', 14);
+    this.spawnRing(rx, WC.groundY + 4, 'rgba(255,255,255,0.9)', 38);
+    this.spawnCallout(p.x + WC.playerWidth / 2, p.y + WC.playerHeight + 26, `💥 Squash! +${gain}${this.comboTag()}`, '#ffd23f');
+    this.syncCompanions(false);
+    for (const c of this.companions) c.triggerHappy(0.7);
+    this.audio.playLand(1.7);
+    this.audio.playJump();
+    this.syncHud();
   },
 
   /* ---------------- Golden flower men ---------------- */

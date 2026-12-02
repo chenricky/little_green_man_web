@@ -62,25 +62,48 @@ html, body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-weight: 800;
-  font-size: 13.5px;
-  letter-spacing: 0.2px;
+  gap: 10px;
+  font-family: "Fredoka", ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: 0.3px;
+  line-height: 1;
 }
 
 .brand img {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18), 0 3px 10px rgba(46, 204, 102, 0.45);
+  transform-origin: 50% 90%;
+  animation: logo-bob 2.8s ease-in-out infinite;
 }
 
-.mode-badge {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 2.5px 8px;
-  border-radius: 6px;
-  background: var(--green);
-  color: var(--green-dark);
+.title-text { display: inline-flex; gap: 0.28em; align-items: baseline; }
+.title-text span {
+  display: inline-block;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+.title-text .w1 { color: #f4fbff; transform: rotate(-3deg); }
+.title-text .w2 {
+  background: linear-gradient(180deg, #9bffb4 0%, #34d86e 60%, #1fae55 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.35));
+  text-shadow: none;
+  font-size: 1.12em;
+  transform: rotate(1.5deg);
+}
+.title-text .w3 { color: #ffe56b; transform: rotate(-2deg); }
+
+@keyframes logo-bob {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-3px) rotate(4deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand img { animation: none; }
 }
 
 .toolbar-actions {
@@ -524,9 +547,8 @@ body.touch-controls-visible .touch-controls { display: block; }
   .toolbar {
     padding: 3px 10px;
   }
-  .brand img { width: 18px; height: 18px; }
-  .brand { font-size: 12px; gap: 5px; }
-  .mode-badge { display: none; }
+  .brand img { width: 26px; height: 26px; border-radius: 8px; }
+  .brand { font-size: 15px; gap: 6px; }
   .tb-btn { height: 24px; padding: 0 7px; font-size: 11px; }
 
   .stage-wrap {

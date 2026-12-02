@@ -513,6 +513,7 @@ Object.assign(Game.prototype, {
       const ring = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), outlineMat);
       ring.scale.setScalar(1.12);
       e.add(ring, ew, pu, hl);
+      e.userData = { pu, hl, pbase: pu.position.clone(), hbase: hl.position.clone() };
       e.position.set(sx * w * 0.21, h * 0.05, w * 0.44);
       e.scale.setScalar(w * 0.145 * eyeScale);
       eyes.add(e);
@@ -529,6 +530,9 @@ Object.assign(Game.prototype, {
     const mouth = new THREE.Mesh(new THREE.TorusGeometry(w * 0.085, w * 0.022, 8, 16, Math.PI), new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke) }));
     mouth.rotation.z = Math.PI; mouth.position.set(0, -h * 0.05, w * 0.51);
     eyes.add(mouth);
+    const mouthO = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(stroke) }));
+    mouthO.scale.set(w * 0.075, w * 0.09, 0.8); mouthO.position.set(0, -h * 0.07, w * 0.5); mouthO.visible = false;
+    eyes.add(mouthO);
     // feet
     const feet = [];
     for (const sx of [-1, 1]) {
@@ -585,7 +589,7 @@ Object.assign(Game.prototype, {
       inner.add(hd);
       hands.push(hd);
     }
-    root.userData = { w, h, inner, body, belly, bodyMat, eyes, eyeSides, feet, sprout: sproutG, petals: petalG, wingL, hands, mats, opts };
+    root.userData = { mouth, mouthO, w, h, inner, body, belly, bodyMat, eyes, eyeSides, feet, sprout: sproutG, petals: petalG, wingL, hands, mats, opts };
     this.fitBlob(root, 1, 1);
     return root;
   },
@@ -599,6 +603,63 @@ Object.assign(Game.prototype, {
     u.eyes.position.y = h / 2 * sy;
     if (u.sprout) u.sprout.position.set(0, h * sy - 3, 0);
     if (u.petals) u.petals.position.set(0, h * sy + 4, 0);
+  },
+
+  /** Shared, lively pose: foot steps, swinging arms, airborne tuck/cheer, eye look-at, open mouth, squint. */
+  animateBlob(a, st) {
+    const u = a.userData, w = u.w, h = u.h, t = this.gameTime;
+    const m = st.moving || 0, cyc = st.cycle || 0;
+    // body wobble while walking (head sways, body rolls)
+    u.inner.rotation.y += Math.sin(cyc * 0.5) * 0.16 * m;
+    u.inner.rotation.z += Math.sin(cyc) * 0.06 * m;
+    u.inner.rotation.x = (st.air ? clamp(-st.vy / 1400, -0.18, 0.22) : 0) + Math.abs(Math.sin(cyc)) * 0.05 * m;
+
+    // feet
+    let fL, fR;
+    if (st.feet) { fL = st.feet[0]; fR = st.feet[1]; }
+    else if (st.air) {
+      const fl = Math.sin(t * 16) * 0.8;
+      fL = [-5.5, 5.8 + fl]; fR = [5.5, 4.6 - fl];
+    } else if (m > 0) {
+      fL = [-6 + Math.sin(cyc) * 4.2, 3.2 + Math.max(0, Math.cos(cyc)) * 3.4];
+      fR = [6 - Math.sin(cyc) * 4.2, 3.2 + Math.max(0, -Math.cos(cyc)) * 3.4];
+    } else { fL = [-6, 3.2]; fR = [6, 3.2]; }
+    u.feet[0].position.set(fL[0], fL[1], 3); u.feet[1].position.set(fR[0], fR[1], 3);
+
+    // arms
+    for (let k = 0; k < 2; k++) {
+      const sd = k === 0 ? -1 : 1, hd = u.hands[k];
+      let pos;
+      if (st.hands) pos = st.hands[k];
+      else if (st.air) {
+        const up = st.vy > 0;
+        pos = [sd * (w * (up ? 0.66 : 0.6)), h * (up ? 0.74 : 0.64) + Math.sin(t * 22 + k * 2) * (up ? 0.6 : 2)];
+      } else if (m > 0) {
+        pos = [sd * (w * 0.52 + 1.5), h * 0.42 + Math.sin(cyc + (k ? 0 : Math.PI)) * 3.2];
+      } else {
+        pos = [sd * (w * 0.5 + 1.5), h * 0.4 + Math.sin(t * 3.4 + k * 1.4) * 0.9];
+      }
+      hd.visible = st.showHands !== false;
+      hd.position.set(pos[0], pos[1], st.hands ? 5 : 1.5);
+    }
+
+    // eyes look toward a target; squint when happy
+    const lx = st.lookX || 0, ly = st.lookY || 0;
+    for (const e of u.eyeSides) {
+      const d = e.userData;
+      if (!d) continue;
+      d.pu.position.set(d.pbase.x + lx * 0.3, d.pbase.y + ly * 0.22, d.pbase.z);
+      d.hl.position.set(d.hbase.x + lx * 0.2, d.hbase.y + ly * 0.15, d.hbase.z);
+      const sq = st.blink ? 0.14 : (st.happy ? 0.5 : (st.angry ? 0.78 : 1));
+      e.scale.y = e.scale.x * sq;
+    }
+    // mouth: smile vs open "o"
+    if (u.mouthO) {
+      const open = !!st.mouthOpen;
+      u.mouthO.visible = open;
+      u.mouth.visible = !open;
+      if (open) u.mouthO.scale.y = u.w * (0.07 + 0.03 * Math.abs(Math.sin(t * 12)));
+    }
   },
 
   getActor(ent, builder) {
@@ -650,39 +711,34 @@ Object.assign(Game.prototype, {
       const flashRed = (p.redFlash > 0 && Math.floor(t * 24) % 2 === 0) || (dying && this.lastDeathReason === 'pitFire');
       const flashGood = p.goodFlash > 0 && !flashRed && !dying;
       this.setBlobColors(a, flashRed ? GFX.COLORS.hurt : (flashGood ? GFX.COLORS.good : GFX.COLORS.green));
-      // eyes: blink / happy
-      const blink = p.blink < 0 && p.blink > -0.11;
-      for (const e of u.eyeSides) e.scale.y = (blink ? 0.14 : 1) * e.scale.x;
-      u.eyes.position.x = p.idleLookT > 0 ? p.idleLook * 1.2 : 0;
       // sprout sway
       if (u.sprout) u.sprout.rotation.z = -p.sprout;
-      // feet
-      let fL, fR;
+      // pose: steps, swinging arms, airborne cheer/tuck, eyes tracking the nearest red, open mouth
+      const blink = p.blink < 0 && p.blink > -0.11;
+      const air = !p.grounded && !hanging && !p.onStairs && !dying;
+      let feet, hands;
       if (hanging) {
         const dx = Math.sin(t * 5.2) * 2.4 - (p.vx / WC.hangMoveSpeed) * 2.5;
         const ky = Math.sin(t * (Math.abs(p.vx) > 5 ? 11 : 8.2)) * 2.4;
-        fL = [-6 + dx, 3.2 + ky]; fR = [6 + dx, 3.2 - ky];
+        feet = [[-6 + dx, 3.2 + ky], [6 + dx, 3.2 - ky]];
+        const shimmy = (Math.abs(p.vx) > 5 && p.hangAnchored) ? Math.sin(p.hangWalk) : 0;
+        hands = [[-w / 2 + 4 + shimmy * 3.2, h - 1.5 + Math.max(0, shimmy) * 2.2], [w / 2 - 4 - shimmy * 3.2, h - 1.5 + Math.max(0, -shimmy) * 2.2]];
       } else if (p.onStairs) {
-        const fs = Math.sin(p.walkCycle) * 2.8; fL = [-6, 3.2 - fs]; fR = [6, 3.2 + fs];
-      } else {
-        const wo = (p.grounded && Math.abs(p.vx) > 1) ? Math.sin(p.walkCycle) * 3.8 : 0; fL = [-6 + wo, 3.2]; fR = [6 - wo, 3.2];
+        const fs = Math.sin(p.walkCycle) * 2.8, reach = Math.sin(p.walkCycle) * 4.8;
+        feet = [[-6, 3.2 - fs], [6, 3.2 + fs]];
+        hands = [[-w / 2 + 1, h * 0.56 + reach], [w / 2 - 1, h * 0.56 - reach]];
       }
-      u.feet[0].position.set(fL[0], fL[1], 3); u.feet[1].position.set(fR[0], fR[1], 3);
-      // hands
-      const showHands = hanging || p.onStairs;
-      u.hands.forEach((hd) => { hd.visible = showHands; });
-      if (showHands) {
-        let hl, hr;
-        if (hanging) {
-          const shimmy = (Math.abs(p.vx) > 5 && p.hangAnchored) ? Math.sin(p.hangWalk) : 0;
-          hl = [-w / 2 + 4 + shimmy * 3.2, h - 1.5 + Math.max(0, shimmy) * 2.2];
-          hr = [w / 2 - 4 - shimmy * 3.2, h - 1.5 + Math.max(0, -shimmy) * 2.2];
-        } else {
-          const reach = Math.sin(p.walkCycle) * 4.8;
-          hl = [-w / 2 + 1, h * 0.56 + reach]; hr = [w / 2 - 1, h * 0.56 - reach];
-        }
-        u.hands[0].position.set(hl[0], hl[1], 5); u.hands[1].position.set(hr[0], hr[1], 5);
+      let lookX = p.facing * 0.35 + (p.idleLookT > 0 ? p.idleLook * 0.8 : 0), lookY = (air && p.vy > 0) ? 0.5 : 0, near = 280;
+      for (const rr of this.reds) {
+        if (rr.dead) continue;
+        const dx = (rr.x + WC.redWidth / 2) - (p.x + w / 2);
+        if (Math.abs(dx) < near) { near = Math.abs(dx); lookX = Math.sign(dx) * 0.95; lookY = (rr.y + 14) < p.y ? -0.5 : 0; }
       }
+      this.animateBlob(a, {
+        moving: (p.grounded && Math.abs(p.vx) > 1 && !hanging && !p.onStairs) ? 1 : 0, cycle: p.walkCycle,
+        air, vy: p.vy, feet, hands, lookX, lookY, blink, happy: p.happyEye > 0,
+        mouthOpen: p.chomp > 0 || dying || (air && Math.abs(p.vy) > 260),
+      });
       // translucency (invulnerability flicker / fade)
       let alpha = p.alpha;
       if (p.invuln > 0 && p.redFlash <= 0 && !dying) alpha *= (Math.floor(t * 16) % 2 === 0 ? 0.52 : 1);
@@ -701,11 +757,11 @@ Object.assign(Game.prototype, {
       u.inner.rotation.set(0, yaw, r.landed ? -r.walkDir * 0.06 + Math.sin(r.walkCycle) * 0.045 : r.rot, 'YXZ');
       u.inner.position.set(0, 0, 0);
       this.fitBlob(a, r.sqX, r.sqY);
-      const step = marching ? Math.sin(r.walkCycle) * 3.2 : 0;
-      u.feet[0].position.set(-5 + step, 2.6, 3); u.feet[1].position.set(5 - step, 2.6, 3);
-      // angry brows via eye squash
-      u.eyeSides.forEach((e) => { e.scale.y = e.scale.x * 0.8; });
-      u.hands.forEach((hd) => { hd.visible = false; });
+      this.animateBlob(a, {
+        moving: marching && !r.air ? 1 : 0, cycle: r.walkCycle, air: !r.landed || !!r.air, vy: r.vy || (r.air ? 1 : 0),
+        angry: !r.dead, mouthOpen: !r.landed || !!r.air || !!r.dead, blink: !!r.dead,
+        lookX: Math.sign((p.x + WC.playerWidth / 2) - (r.x + WC.redWidth / 2)) * 0.9, lookY: 0,
+      });
     }
     for (const f of this.flowers) {
       const a = this.getActor(f, () => this.makeBlob({ w: 26, h: 28, top: 'rgb(255,237,107)', bot: 'rgb(242,168,20)', foot: 'rgb(214,140,14)', stroke: 'rgb(166,92,8)', sprout: false, petals: true }));
@@ -716,9 +772,10 @@ Object.assign(Game.prototype, {
       u.inner.rotation.set(0, f.walkDir * 0.45, f.landed ? 0 : f.rot, 'YXZ');
       this.fitBlob(a, f.sqX, f.sqY);
       if (u.petals) u.petals.rotation.z = t * 1.4;
-      const wo = isSkip ? Math.sin(f.walkCycle) * 3 : 0;
-      u.feet[0].position.set(-5 + wo, 2.6, 3); u.feet[1].position.set(5 - wo, 2.6, 3);
-      u.hands.forEach((hd) => { hd.visible = false; });
+      this.animateBlob(a, {
+        moving: isSkip && !f.air ? 1 : 0, cycle: f.walkCycle, air: !f.landed || !!f.air, vy: f.vy || (f.air ? 1 : 0),
+        happy: true, mouthOpen: !f.landed || !!f.air, lookX: Math.sign((p.x + WC.playerWidth / 2) - (f.x + 13)) * 0.5, lookY: 0,
+      });
     }
 
     // Companions
@@ -732,12 +789,15 @@ Object.assign(Game.prototype, {
       a.scale.setScalar(scale);
       u.inner.rotation.set(0, c.facing * 0.45, -c.lean, 'YXZ');
       this.fitBlob(a, c.sqX, c.sqY);
-      u.feet[0].position.set(-4, 2.4, 3); u.feet[1].position.set(4, 2.4, 3);
+      const cAir = !s.flying && c.y > WC.groundY + 5 && !c.isHanging && !c.isOnStairs;
+      this.animateBlob(a, {
+        moving: c.moving ? 1 : 0, cycle: c.walkCycle, air: s.flying || cAir, vy: c.vy || 0, showHands: !s.flying,
+        happy: c.happy > 0, blink: c.blink < 0 && c.blink > -0.11, lookX: c.facing * 0.4, lookY: 0, mouthOpen: c.happy > 0.4,
+      });
       for (const [wg, sx] of u.wingL) {
         wg.position.set(sx * s.w * 0.62, s.h * 0.55, -3);
         wg.rotation.z = sx * (0.5 + Math.sin(t * 24 + sx) * 0.35);
       }
-      u.hands.forEach((hd) => { hd.visible = false; });
       for (const m of u.mats) { m.transparent = alpha < 0.999; m.opacity = alpha; }
     };
     for (const c of this.companions) comp(c, 1, 1, null);
