@@ -4,7 +4,10 @@
 
 const BOSS = {
   minFloor: 3,          // boss can only appear after the player has advanced above floor 2
-  chance: 0.30,         // per floor
+  chance: 0.45,         // per eligible floor
+  pity: 3,              // ...and guaranteed on the 3rd eligible floor in a row without one
+  delayMin: 1.0,        // seconds after the floor starts: early enough that the player has not left the floor yet
+  delayMax: 2.4,
   w: 64, h: 76,
   hp: 10,
   walkSpeed: 62,
@@ -50,8 +53,11 @@ Object.assign(Game.prototype, {
   rollBoss() {
     this.roamBoss = null;
     this.bossTimer = null;
-    if (this.floorNum >= BOSS.minFloor && !this.world.layout.isOceanFloor && this.noBossFloor !== this.floorNum && Math.random() < BOSS.chance) {
-      this.bossTimer = rand(7, 15);
+    if (this.floorNum < BOSS.minFloor || this.world.layout.isOceanFloor || this.noBossFloor === this.floorNum) return;
+    this.bossDryFloors = (this.bossDryFloors || 0) + 1;
+    if (Math.random() < BOSS.chance || this.bossDryFloors >= BOSS.pity) {
+      // appear early in the floor (it used to wait 7-15 s, by then the player had usually already climbed the stairs)
+      this.bossTimer = rand(BOSS.delayMin, BOSS.delayMax);
     }
   },
 
@@ -111,8 +117,13 @@ Object.assign(Game.prototype, {
   },
 
   spawnRoamBoss() {
-    const dir = this.world.layout.dir;
-    const spawnX = dir === 1 ? 842 : 118;
+    const L = this.world.layout, dir = L.dir, p = this.p;
+    this.bossDryFloors = 0;
+    // drop in ahead of the player (on solid ground, between them and the stairs) and walk toward them
+    const pc = p.x + WC.playerWidth / 2;
+    const cands = [330, 260, 400, 200, 460].map((d) => pc + dir * d)
+      .filter((x) => x > 110 && x < W - 110 && L.isOverSolidGround(x - 36, 72));
+    const spawnX = cands.length ? cands[0] : (dir === 1 ? 842 : 118);
     const holeY = WC.groundCeilingY - 50;
     this.spawnCallout(W / 2, 400, '⚠ BIG BOSS!', '#ff6b6b');
     this.audio.playBossRoar();
