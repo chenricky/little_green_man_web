@@ -25,6 +25,7 @@ class Game {
     this.cleanStreak = 0;
     this.dryFloorsInRow = 1;
     this.oceanFloorsInRow = 0;
+    this.groveFloorsAgo = 1;
     this.lastDeathReason = null;
 
     this.keys = { left: false, right: false, up: false, down: false, space: false };
@@ -184,6 +185,7 @@ class Game {
     const p = this.p;
     const now = performance.now() / 1000;
     const elapsed = now - this.lastSpaceTap;
+    if (this.isGrove()) { this.axeSwing(); return; }   // rest grove: Space (once or twice) just swings the auto-equipped axe
     const isDouble = elapsed <= WC.doubleTapWindow && this.lastSpaceHold < WC.doubleTapMaxFirstHold;
 
     if (isDouble) {
@@ -194,6 +196,7 @@ class Game {
       this.jumpBuffer = 0;
       this.ignoreSpaceHoldUntilRelease = true;
 
+      // (the grove handles every press before this point)
       // In the boss arena there is no ceiling to grab, so a double tap swings the axe instead.
       if (this.battle) { this.axeSwing(); return; }
 
@@ -274,8 +277,10 @@ class Game {
       this.newBestThisRun = false;
       this.dryFloorsInRow = 1;
       this.oceanFloorsInRow = 0;
+      this.groveFloorsAgo = 1;
     }
     const keepOcean = !resetScore && this.world.layout.isOceanFloor;
+    const keepGrove = !resetScore && !!this.world.layout.isGrove;
     this.audio.setUnderwater(false);
     this.floorNum = targetFloor;
     this.transition = null;
@@ -287,7 +292,7 @@ class Game {
     this.resetBreath(keepOcean);
     this.clearEntities();
 
-    const layout = FloorLayout.build(targetFloor, keepOcean);
+    const layout = FloorLayout.build(targetFloor, keepOcean, keepGrove);
     this.world = this.buildWorld(layout);
     this.skyFade = null;
 
@@ -356,11 +361,13 @@ class Game {
   beginFloorTransition() {
     const p = this.p;
     const nextNum = this.floorNum + 1;
-    const makeOcean = this.shouldMakeOcean(nextNum);
+    const makeGrove = this.shouldMakeGrove(nextNum);
+    const makeOcean = !makeGrove && this.shouldMakeOcean(nextNum);
+    this.groveFloorsAgo = makeGrove ? 0 : (this.groveFloorsAgo || 0) + 1;
     if (makeOcean) { this.oceanFloorsInRow++; this.dryFloorsInRow = 0; }
     else { this.dryFloorsInRow++; this.oceanFloorsInRow = 0; }
 
-    const nextWorld = this.buildWorld(FloorLayout.build(nextNum, makeOcean));
+    const nextWorld = this.buildWorld(FloorLayout.build(nextNum, makeOcean, makeGrove));
     this.audio.setUnderwater(false);
 
     this.score += 20;
@@ -546,6 +553,7 @@ class Game {
         this.updateFlowers(dt);
         this.updateBossRoam(dt);
         this.updateBattle(dt);
+        this.updateGrove(dt);
         break;
       case 'transitioning':
         this.updateTransition(dt);
@@ -1005,6 +1013,7 @@ class Game {
       bestFloor: this.records.bestFloor,
       floor: displayFloor,
       isOcean: this.world.layout.isOceanFloor,
+      isGrove: !!this.world.layout.isGrove,
       season: seasonForFloor(displayFloor),
       hanging: this.p.state === 'hanging',
       combo: this.cleanStreak,

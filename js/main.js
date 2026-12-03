@@ -477,7 +477,7 @@
     if (!h) return;
     syncBattleDOM();
 
-    const key = `${h.score}|${h.bestScore}|${h.bestFloor}|${h.floor}|${h.isOcean}|${h.season}|${h.hanging}|${h.combo}|${h.mult}|${h.paused}|${pausedByRotate}|${h.dead}|${h.deathReason}|${h.newBest}|${h.scoreBad}|${h.scoreGood}`;
+    const key = `${h.score}|${h.bestScore}|${h.bestFloor}|${h.floor}|${h.isOcean}|${h.isGrove}|${h.season}|${h.hanging}|${h.combo}|${h.mult}|${h.paused}|${pausedByRotate}|${h.dead}|${h.deathReason}|${h.newBest}|${h.scoreBad}|${h.scoreGood}`;
     if (key === lastHudKey) return;
     lastHudKey = key;
 
@@ -488,7 +488,7 @@
     pillScore.classList.toggle('new-best', h.newBest);
 
     pillFloor.classList.toggle('ocean', h.isOcean);
-    elFloor.textContent = h.isOcean ? `🌊 Floor ${h.floor} · Ocean` : `🪜 Floor ${h.floor}`;
+    elFloor.textContent = h.isOcean ? `🌊 Floor ${h.floor} · Ocean` : h.isGrove ? `🌳 Floor ${h.floor} · Grove` : `🪜 Floor ${h.floor}`;
     const sc = SEASONS[h.season];
     elSeason.textContent = `${sc.icon} ${sc.label}`;
     elSeason.style.color = sc.color;
@@ -496,8 +496,8 @@
     pillState.textContent = h.hanging ? 'HANGING' : 'ON_GROUND';
     pillState.classList.toggle('hanging', h.hanging);
 
-    touchJumpLabel.textContent = h.hanging ? 'DROP' : 'JUMP';
-    touchJumpSub.textContent = h.battle ? '2× Axe' : (h.hanging ? '2× Tap' : '2× Hang');
+    touchJumpLabel.textContent = h.isGrove ? 'CHOP' : (h.hanging ? 'DROP' : 'JUMP');
+    touchJumpSub.textContent = h.isGrove ? '🪓 Axe' : (h.battle ? '2× Axe' : (h.hanging ? '2× Tap' : '2× Hang'));
     touchJump.classList.toggle('hanging', h.hanging);
 
     if (h.combo >= 2) {

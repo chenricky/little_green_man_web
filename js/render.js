@@ -320,6 +320,7 @@ Object.assign(Game.prototype, {
     for (const hz of world.hazards) this.drawPitJet(ctx, hz);
     for (const hz of world.hazards) this.drawPitSurface(ctx, hz);
     for (const q of world.pillars || []) this.drawPillar(ctx, q);
+    this.drawGroveTrees(ctx, world);
 
     // Swaying grass / kelp
     for (const b of world.blades) {
@@ -725,9 +726,51 @@ Object.assign(Game.prototype, {
     return { phi, swing: (u >= 0.16 && u < 0.6) ? 1 : 0, u };
   },
 
+  /** The axe is shown in the boss arena and on the grove rest floor. */
+  axeActive() { return !!this.battle || this.isGrove(); },
+
+  /** One colourful tree (also used, smaller and fainter, for the background forest). */
+  drawTree(ctx, t, x, opt) {
+    const o = opt || {};
+    const [r, g, b] = TREE_COLORS[t.color];
+    const shade = (k) => `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`;
+    ctx.save();
+    ctx.translate(x, WC.groundY - 1);
+    if (o.s) ctx.scale(o.s, o.s);
+    if (o.alpha) ctx.globalAlpha *= o.alpha;
+    const w = t.w, h = t.h, cr = t.crown;
+    if (t.state === 'gone') {
+      ctx.fillStyle = 'rgb(122,86,52)'; ctx.strokeStyle = 'rgb(66,42,22)'; ctx.lineWidth = 1.6;
+      GFX.rr(ctx, -w / 2, 0, w, 11, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgb(214,176,120)'; ctx.beginPath(); ctx.ellipse(0, 11, w / 2 - 1, 3, 0, 0, 6.3); ctx.fill();
+      ctx.restore(); return;
+    }
+    if (t.state === 'falling') { const u = easeInCubic ? easeInCubic(t.fall) : t.fall * t.fall; ctx.rotate(-t.dir * u * Math.PI / 2 * 0.98); }
+    if (t.shake > 0) ctx.translate(Math.sin(t.shake * 70) * 3 * (t.shake / 0.28), 0);
+    ctx.fillStyle = 'rgb(140,98,60)'; ctx.strokeStyle = 'rgb(70,44,24)'; ctx.lineWidth = 1.8;
+    GFX.rr(ctx, -w / 2, 0, w, h, 5); ctx.fill(); ctx.stroke();
+    if (!o.s) { ctx.fillStyle = 'rgba(255,230,190,0.28)'; ctx.fillRect(-w / 2 + 4, 6, 4, h - 14); }
+    // crown: three overlapping puffs
+    ctx.strokeStyle = shade(0.55); ctx.lineWidth = 2;
+    const puffs = [[0, h + cr * 0.18, cr * 0.5, 1], [-cr * 0.34, h - cr * 0.08, cr * 0.38, 0.9], [cr * 0.34, h - cr * 0.08, cr * 0.38, 0.86]];
+    for (const [px, py, pr, k] of puffs) { ctx.fillStyle = shade(k); GFX.circle(ctx, px, py, pr); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; GFX.circle(ctx, -cr * 0.14, h + cr * 0.3, cr * 0.16); ctx.fill();
+    ctx.restore();
+  },
+
+  drawGroveTrees(ctx, world) {
+    const L = world.layout;
+    if (!L.isGrove) return;
+    for (const d of L.decorTrees || []) {
+      const t = { color: d.color, w: 14, h: d.h * 0.5, crown: d.h * 0.52, state: 'standing', fall: 0, shake: 0, dir: 1 };
+      this.drawTree(ctx, t, d.x, { s: d.s, alpha: 0.35 + 0.3 * d.depth });
+    }
+    for (const t of world.trees || []) this.drawTree(ctx, t, t.x);
+  },
+
   drawAxe(ctx) {
     const p = this.p;
-    if (!this.battle || !p.visible || this.flipAngle() !== 0) return;
+    if (!this.axeActive() || !p.visible || this.flipAngle() !== 0) return;
     const pose = this.axePose();
     const f = p.axe ? p.axe.dir : p.facing;
     const CS = this.charScale;
@@ -758,7 +801,7 @@ Object.assign(Game.prototype, {
       ctx.restore();
     }
     const p = this.p;
-    if (this.battle && p.axe) {
+    if (this.axeActive() && p.axe) {
       const pose = this.axePose();
       if (pose.swing) {
         const CS = this.charScale;

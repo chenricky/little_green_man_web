@@ -44,6 +44,7 @@ Object.assign(Game.prototype, {
         x: q.x, width: q.width, state: 'idle', timer: rand(3.4, 6.5) + i * 1.8, h: 0, cool: 0,
         maxH: WC.groundCeilingY - WC.groundY, fxAccum: 0,
       })),
+      trees: (layout.treeDefs || []).map((d) => ({ x: d.x, w: d.w, h: d.h, crown: d.crown, color: d.color, hp: GROVE.hits, state: 'standing', fall: 0, shake: 0, dir: 1 })),
       fish: [],
     };
     const sc = SEASONS[layout.season];
@@ -541,7 +542,7 @@ Object.assign(Game.prototype, {
     const p = this.p;
     const L = this.world.layout;
     this.redTimer -= dt;
-    if (this.redTimer <= 0 && !this.battle) { this.spawnRed(); this.redTimer = this.randomRedInterval(); }
+    if (this.redTimer <= 0 && !this.battle && !L.isGrove) { this.spawnRed(); this.redTimer = this.randomRedInterval(); }
 
     const pr = { x: p.x, y: p.y, w: WC.playerWidth, h: WC.playerHeight };
     for (let i = this.reds.length - 1; i >= 0; i--) {
@@ -656,7 +657,7 @@ Object.assign(Game.prototype, {
     const p = this.p;
     const L = this.world.layout;
     this.flowerTimer -= dt;
-    if (this.flowerTimer <= 0 && !this.battle) { this.spawnFlower(); this.flowerTimer = rand(4.5, 7.8); }
+    if (this.flowerTimer <= 0 && !this.battle && !L.isGrove) { this.spawnFlower(); this.flowerTimer = rand(4.5, 7.8); }
 
     const pr = { x: p.x, y: p.y, w: WC.playerWidth, h: WC.playerHeight };
     for (let i = this.flowers.length - 1; i >= 0; i--) {

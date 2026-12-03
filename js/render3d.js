@@ -182,6 +182,32 @@ Object.assign(Game.prototype, {
       q._m3 = { body, cap, warn };
     }
 
+    // Grove trees (the choppable ones animate each frame; the background forest is static)
+    if (L.isGrove) {
+      const mkTree = (t, z, sc, dim) => {
+        const grp = new THREE.Group();
+        const trunkM = FX3.mat('treeTrunk', () => new THREE.MeshStandardMaterial({ color: col('rgb(140,98,60)'), roughness: 0.85 }));
+        const crownM = FX3.mat('treeCrown' + t.color, () => new THREE.MeshStandardMaterial({ color: col(TREE_COLORS[t.color]), roughness: 0.7, flatShading: true }));
+        const trunk = new THREE.Mesh(FX3.geo('treeTrunk', () => { const cg = new THREE.CylinderGeometry(0.85, 1, 1, 10); cg.translate(0, 0.5, 0); return cg; }), trunkM);
+        trunk.scale.set(t.w / 2, t.h, t.w / 2);
+        const crown = new THREE.Group();
+        const puff = FX3.geo('treePuff', () => new THREE.IcosahedronGeometry(1, 1));
+        const cr = t.crown;
+        for (const [px, py, pr, pz] of [[0, t.h + cr * 0.18, cr * 0.52, 0], [-cr * 0.34, t.h - cr * 0.08, cr * 0.4, 4], [cr * 0.34, t.h - cr * 0.08, cr * 0.4, -4]]) {
+          const m = new THREE.Mesh(puff, crownM); m.position.set(px, py, pz); m.scale.set(pr, pr * 0.92, pr); crown.add(m);
+        }
+        const stump = new THREE.Mesh(trunk.geometry, trunkM); stump.scale.set(t.w / 2, 11, t.w / 2); stump.visible = false;
+        grp.add(trunk, crown, stump);
+        grp.position.set(t.x, WC.groundY, z);
+        grp.scale.setScalar(sc);
+        grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+        g.add(grp);
+        return { grp, trunk, crown, stump };
+      };
+      for (const d of L.decorTrees || []) mkTree({ x: d.x, color: d.color, w: 14, h: d.h * 0.5, crown: d.h * 0.52 }, -50 - d.depth * 90, d.s, true);
+      for (const t of world.trees || []) t._m3 = mkTree(t, 0, 1, false);
+    }
+
     // Stones
     for (const s of L.stones) {
       // original low-poly rock (faceted dodecahedron), own geometry per stone so a floor change can never dispose it
@@ -937,7 +963,7 @@ Object.assign(Game.prototype, {
       const pa = T.actors.get('player');
       if (pa) {
         const g = this.ensureAxe3D(pa);
-        g.visible = !!this.battle && !!p.visible && !p.flip;
+        g.visible = this.axeActive() && !!p.visible && !p.flip;
         if (g.visible) {
           const pose = this.axePose(), f = p.axe ? p.axe.dir : p.facing;
           g.position.set(f * 10, WC.playerHeight * 0.52, 7);
@@ -1046,6 +1072,18 @@ Object.assign(Game.prototype, {
         }
         const warn = q.state === 'telegraph';
         m.warn.material.opacity = warn ? 0.55 + 0.4 * Math.sin(t * 22) : 0;
+      }
+      for (const t of w.trees || []) {
+        const m = t._m3;
+        if (!m) continue;
+        const gone = t.state === 'gone';
+        m.trunk.visible = m.crown.visible = !gone;
+        m.stump.visible = gone;
+        let rz = 0, ox = 0;
+        if (t.state === 'falling') rz = -t.dir * easeInCubic(t.fall) * Math.PI / 2 * 0.98;
+        if (t.shake > 0) ox = Math.sin(t.shake * 70) * 3 * (t.shake / 0.28);
+        m.grp.rotation.z = rz;
+        m.grp.position.x = t.x + ox;
       }
       this.update3DBlades(w);
       if (w._ocean3) this.update3DOcean(w, t);

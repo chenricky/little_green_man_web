@@ -53,7 +53,7 @@ Object.assign(Game.prototype, {
   rollBoss() {
     this.roamBoss = null;
     this.bossTimer = null;
-    if (this.floorNum < BOSS.minFloor || this.world.layout.isOceanFloor || this.noBossFloor === this.floorNum) return;
+    if (this.floorNum < BOSS.minFloor || this.world.layout.isOceanFloor || this.world.layout.isGrove || this.noBossFloor === this.floorNum) return;
     this.bossDryFloors = (this.bossDryFloors || 0) + 1;
     if (Math.random() < BOSS.chance || this.bossDryFloors >= BOSS.pity) {
       // appear early in the floor (it used to wait 7-15 s, by then the player had usually already climbed the stairs)
@@ -214,7 +214,7 @@ Object.assign(Game.prototype, {
   /* ---------------- Axe ---------------- */
   axeSwing() {
     const b = this.battle, p = this.p;
-    if (!b || b.state !== 'fight') return;
+    if (!(b && b.state === 'fight') && !this.isGrove()) return;
     if (p.axe && p.axe.t < p.axe.dur * 0.62) return;   // can't spam: finish most of the swing first
     p.axe = { t: 0, dur: BOSS.axeDur, hit: false, dir: p.facing };
     // A double tap starts with the first tap's jump: on the ground, cancel the hop so it reads as a standing swing.

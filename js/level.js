@@ -104,6 +104,9 @@ const PILLAR = {
   rearm: 1.6,           // seconds before the same pillar can rise again
 };
 
+/* Grove (rest) floor: no hazards, just a row of colourful trees the little green man has to chop down to get through. */
+const TREE_COLORS = [[111, 207, 106], [47, 181, 155], [246, 201, 74], [240, 138, 60], [229, 86, 79], [236, 127, 180], [154, 123, 220], [88, 166, 232]];
+
 /* Small deterministic PRNG so a floor keeps the same obstacles when the player respawns on it. */
 function mulberry32(a) {
   return function () {
@@ -115,8 +118,10 @@ function mulberry32(a) {
 }
 
 class FloorLayout {
-  static build(floorNum, isOceanFloor = false) {
+  static build(floorNum, isOceanFloor = false, isGrove = false) {
     const L = new FloorLayout();
+    L.isGrove = !!isGrove;
+    L.treeDefs = []; L.decorTrees = [];
     const isOdd = floorNum % 2 === 1;
     const tmpl = FLOOR_TEMPLATES[(floorNum - 1) % FLOOR_TEMPLATES.length];
     L.floorNum = floorNum;
@@ -128,7 +133,18 @@ class FloorLayout {
     // Obstacle slots come from the floor template, but each slot randomly becomes a water pit, a fire pit,
     // a rising pillar, or stays plain ground - so not every floor has every kind (shorter on portrait phones).
     L.pillars = [];
-    if (isOceanFloor) {
+    if (L.isGrove) {
+      L.pits = [];            // a quiet floor: no pits, pillars or stones
+      const grng = mulberry32((FloorLayout.seed ^ Math.imul(floorNum + 4242, 3266489917)) >>> 0);
+      const n = 5 + (grng() < 0.5 ? 1 : 0), step = 620 / (n - 1);
+      const order = TREE_COLORS.map((_, i) => i).sort(() => grng() - 0.5);
+      for (let i = 0; i < n; i++) {
+        L.treeDefs.push({ x: Math.round(170 + i * step + (grng() - 0.5) * 22), w: Math.round(26 + grng() * 7), h: Math.round(118 + grng() * 46), crown: Math.round(74 + grng() * 30), color: order[i % order.length] });
+      }
+      for (let i = 0; i < 18; i++) {
+        L.decorTrees.push({ x: Math.round(10 + grng() * 940), s: 0.5 + grng() * 0.4, color: Math.floor(grng() * TREE_COLORS.length), h: Math.round(110 + grng() * 60), depth: grng() });
+      }
+    } else if (isOceanFloor) {
       L.pits = [];
       // the sea floor has no pits, so pillars are its main obstacle (placed between the fixed ocean stones)
       const orng = mulberry32((FloorLayout.seed ^ Math.imul(floorNum + 977, 2246822519)) >>> 0);
@@ -163,7 +179,9 @@ class FloorLayout {
     }
     L.groundSegments.push({ x: cursor, width: W - cursor });
 
-    if (isOceanFloor) {
+    if (L.isGrove) {
+      L.stones = [];
+    } else if (isOceanFloor) {
       L.stones = [
         { x: 215, y: WC.groundY, width: 34, height: 30 },
         { x: 472, y: WC.groundY, width: 38, height: 34 },
