@@ -59,7 +59,7 @@ class Game {
     this.skyFade = null;
     this.stairPromptT = 0;
     this.initBoss();
-    this.charScale = 1;   // set to 2 by main.js on portrait phones: bigger characters (visual only, hitboxes unchanged)
+    this.charScale = 1;   // visual character scale; kept at 1 so what you see matches the hitboxes
 
     this.initScenery();
     this._resetPlayer();

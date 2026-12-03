@@ -803,7 +803,7 @@ Object.assign(Game.prototype, {
     const p = this.p;
     const dying = this.phase === 'dying';
 
-    const CS = this.charScale;   // 2 on portrait phones (visual only), 1 elsewhere
+    const CS = this.charScale;   // 1 everywhere (hook for a future size option)
     // Player
     {
       const w = WC.playerWidth, h = WC.playerHeight;

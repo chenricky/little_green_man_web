@@ -19,7 +19,7 @@
     dpr = Math.min(dprCap, window.devicePixelRatio || 1);
     view.portrait = portraitMQ.matches;
     game.portraitView = view.portrait;
-    game.charScale = view.portrait ? 2 : 1;
+    game.charScale = 1;   // characters keep their true size in every mode (a 2x visual-only scale broke the sense of physics/obstacle size)
     if (view.portrait) {
       const r = stageEl.getBoundingClientRect();
       view.pxW = Math.max(2, Math.round(r.width * dpr));
