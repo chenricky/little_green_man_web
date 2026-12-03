@@ -198,8 +198,17 @@ Object.assign(Game.prototype, {
       );
       m.scale.set(s.width / 2, s.height / 2 + 2, s.width * 0.55);
       m.position.set(s.x + s.width / 2, s.y + s.height / 2 - 2, 0);
-      m.castShadow = true; m.receiveShadow = true;
+      // No long hard cast shadow (it read as a flattened second stone); a soft round contact shadow instead
+      m.castShadow = false; m.receiveShadow = true;
       g.add(m);
+      const sd = new THREE.Mesh(
+        FX3.geo('shadowplane', () => { const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2); return pg; }),
+        new THREE.MeshBasicMaterial({ map: FX3.blobShadowTex(), transparent: true, depthWrite: false, fog: false, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      );
+      sd.position.set(s.x + s.width / 2 + 1, s.y + 0.7, 0);
+      sd.scale.set(s.width * 1.55, 1, s.width * 1.1);
+      sd.renderOrder = 2;
+      g.add(sd);
     }
 
     // Second floor (with stair shaft cut out), ceiling beam, ladder and goal flag - none of it exists in the boss arena

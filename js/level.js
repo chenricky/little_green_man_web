@@ -134,6 +134,11 @@ class FloorLayout {
         return r < 0.27 ? 'water' : r < 0.54 ? 'fire' : r < 0.82 ? 'pillar' : 'none';
       });
       if (kinds.every((k) => k === 'none')) kinds[Math.floor(rng() * kinds.length)] = ['water', 'fire', 'pillar'][Math.floor(rng() * 3)];
+      // make sure most dry floors get at least one pillar (the third obstacle should be seen regularly, even on short portrait levels)
+      if (!kinds.includes('pillar') && rng() < 0.55) {
+        const spare = kinds.map((k, i) => (k === 'none' ? i : -1)).filter((i) => i >= 0);
+        kinds[spare.length ? spare[Math.floor(rng() * spare.length)] : Math.floor(rng() * kinds.length)] = 'pillar';
+      }
       L.pits = [];
       tmpl.pits.forEach((p, i) => {
         if (kinds[i] === 'water' || kinds[i] === 'fire') L.pits.push({ x: p[0], width: p[1], kind: kinds[i] });
