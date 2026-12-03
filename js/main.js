@@ -62,7 +62,22 @@
   let allowPortrait = false;
   let pausedByRotate = false;
 
+  // Small phones (iPhone etc.) play best in portrait now: the game fills the tall screen and the controls sit under the thumbs.
+  const isSmallPhone = isTouchDevice && Math.min(screen.width || 9999, screen.height || 9999, window.innerWidth, window.innerHeight) <= 520;
+  (function configureLanding() {
+    const dev = document.getElementById('rotate-device'), title = document.getElementById('rotate-title');
+    const sub = document.getElementById('rotate-sub'), hint = document.getElementById('rotate-hint');
+    if (!isSmallPhone) return;       // tablets keep the original "landscape is best" message
+    dev.classList.add('upright');
+    title.innerHTML = '<span class="rotate-badge">★ 推薦 Recommended</span><br>直向遊玩，體驗最佳';
+    sub.innerHTML = 'iPhone 等小螢幕手機最適合<strong>直向</strong>遊玩：畫面更大、角色更清楚，操作鈕就在拇指旁邊。<br>Portrait is the best way to play on iPhone and other small phones.';
+    btnPlayPortrait.className = 'btn-primary';
+    btnPlayPortrait.innerHTML = '▶ 直向開始遊玩<small>Play in Portrait · Recommended</small>';
+    hint.textContent = '想橫放也可以：把手機轉過來就會自動切換。 Landscape works too — just rotate your phone.';
+  })();
+
   function tryLockLandscape() {
+    if (isSmallPhone) return;        // do not force small phones into landscape
     if (screen.orientation && typeof screen.orientation.lock === 'function') {
       screen.orientation.lock('landscape').catch(() => { /* iOS Safari ignores silently */ });
     }
