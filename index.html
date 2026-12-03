@@ -138,10 +138,11 @@
   <!-- Landscape Prompt Overlay (shown on iPhone / iPad when held vertically) -->
   <div id="overlay-rotate" class="rotate-overlay hidden">
     <div class="rotate-card">
-      <div class="rotate-device" aria-hidden="true">📱</div>
-      <h2 class="modal-title">請將裝置橫放遊玩</h2>
-      <p class="modal-sub">Rotate your iPhone or iPad to <strong>Landscape</strong> for the best experience!</p>
+      <div id="rotate-device" class="rotate-device" aria-hidden="true">📱</div>
+      <h2 id="rotate-title" class="modal-title">請將裝置橫放遊玩</h2>
+      <p id="rotate-sub" class="modal-sub">Rotate your iPhone or iPad to <strong>Landscape</strong> for the best experience!</p>
       <button id="btn-play-portrait" class="btn-secondary" type="button">直向繼續遊玩 / Play in Portrait</button>
+      <p id="rotate-hint" class="modal-sub rotate-hint"></p>
     </div>
   </div>
 

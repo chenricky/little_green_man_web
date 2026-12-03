@@ -687,3 +687,15 @@ body.touch-controls-visible .touch-controls { display: block; }
   /* touch controls hidden -> give the space back to the game */
   body:not(.touch-controls-visible) .stage-wrap { padding-bottom: 8px; }
 }
+
+/* ---------- Landing page: portrait is recommended on small phones ---------- */
+.rotate-device.upright { animation: none; }
+.rotate-hint { font-size: 11.5px; color: rgba(255, 255, 255, 0.6); }
+.rotate-hint:empty { display: none; }
+.rotate-badge {
+  display: inline-block; margin-bottom: 4px; padding: 3px 10px; border-radius: 999px;
+  background: rgba(52, 211, 153, 0.22); border: 1px solid rgba(110, 231, 183, 0.6);
+  color: #a7f3d0; font-size: 12px; font-weight: 800; letter-spacing: 0.4px;
+}
+#btn-play-portrait.btn-primary { font-size: 16px; padding: 13px 22px; box-shadow: 0 6px 18px rgba(52, 211, 153, 0.35); }
+#btn-play-portrait small { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; opacity: 0.75; }
