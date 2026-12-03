@@ -5,7 +5,7 @@
 
 const D3 = {
   depth: 160,          // platform depth (z from -80 .. +80)
-  fov: 36,
+  fov: 26,             // narrow lens: spheres (stones) near the screen edges are barely stretched
   portraitViewW: 560,  // world units visible across a portrait phone screen (slightly zoomed in)
   portraitCenterY: 320,
 };
@@ -188,7 +188,7 @@ Object.assign(Game.prototype, {
           const pp = pg.attributes.position;
           for (let i = 0; i < pp.count; i++) {
             const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
-            const k = 0.9 + 0.12 * Math.sin(x * 3.1 + 1.3) * Math.cos(y * 2.7 + 0.4) + 0.06 * Math.sin(z * 4.2);
+            const k = 0.96 + 0.04 * Math.sin(x * 3.1 + 1.3) * Math.cos(y * 2.7 + 0.4) + 0.02 * Math.sin(z * 4.2);   // gentle, so every stone keeps the same rounded proportions
             pp.setXYZ(i, x * k, y * k * 0.95, z * k);
           }
           pg.computeVertexNormals();
