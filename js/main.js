@@ -19,6 +19,7 @@
     dpr = Math.min(dprCap, window.devicePixelRatio || 1);
     view.portrait = portraitMQ.matches;
     game.portraitView = view.portrait;
+    game.charScale = view.portrait ? 2 : 1;
     if (view.portrait) {
       const r = stageEl.getBoundingClientRect();
       view.pxW = Math.max(2, Math.round(r.width * dpr));

@@ -787,6 +787,7 @@ Object.assign(Game.prototype, {
     const p = this.p;
     const dying = this.phase === 'dying';
 
+    const CS = this.charScale;   // 2 on portrait phones (visual only), 1 elsewhere
     // Player
     {
       const w = WC.playerWidth, h = WC.playerHeight;
@@ -799,7 +800,7 @@ Object.assign(Game.prototype, {
       const jitter = fl.lowGrip ? Math.sin(t * 42) * 1.05 : 0;
       a.position.set(p.x + w / 2 + jitter, p.y + walkHop + oyOld, 0);
       u.oy = oyOld;
-      a.scale.setScalar(p.appearScale);
+      a.scale.setScalar(p.appearScale * CS);
       // face direction (smoothed) + a bit of 3/4 turn
       const targetYaw = p.onStairs ? 0 : (hanging ? 0.15 * p.facing : p.facing * 0.42);
       T.pYaw = (T.pYaw || 0) + (targetYaw - (T.pYaw || 0)) * 0.22;
@@ -852,6 +853,7 @@ Object.assign(Game.prototype, {
       const marching = r.landed && !r.waiting;
       const bounce = marching ? Math.abs(Math.sin(r.walkCycle)) * 2.4 : (r.waiting ? Math.abs(Math.sin(t * 7.5)) * 1.0 : 0);
       a.position.set(r.x + WC.redWidth / 2, r.y + bounce, 0);
+      a.scale.setScalar(CS);
       const yaw = r.walkDir * 0.5;
       u.inner.rotation.set(0, yaw, r.landed ? -r.walkDir * 0.06 + Math.sin(r.walkCycle) * 0.045 : r.rot, 'YXZ');
       u.inner.position.set(0, 0, 0);
@@ -868,6 +870,7 @@ Object.assign(Game.prototype, {
       const isSkip = f.landed && !f.waiting;
       const hop = isSkip ? Math.abs(Math.sin(f.walkCycle * 0.72)) * 6.8 : (f.waiting ? Math.abs(Math.sin(t * 6)) * 1.6 : 0);
       a.position.set(f.x + 13, f.y + hop, 0);
+      a.scale.setScalar(CS);
       u.inner.rotation.set(0, f.walkDir * 0.45, f.landed ? 0 : f.rot, 'YXZ');
       this.fitBlob(a, f.sqX, f.sqY);
       if (u.petals) u.petals.rotation.z = t * 1.4;
@@ -886,7 +889,7 @@ Object.assign(Game.prototype, {
       const bob = c.moving ? Math.abs(Math.sin(c.walkCycle)) * 2.4 : 0;
       a.position.set(c.x + (leaveOff ? leaveOff[0] : 0), c.y + bob + oyOld + (leaveOff ? leaveOff[1] : 0), 0);
       u.oy = oyOld;
-      a.scale.setScalar(scale);
+      a.scale.setScalar(scale * CS);
       u.inner.rotation.set(0, c.facing * 0.45, -c.lean, 'YXZ');
       this.fitBlob(a, c.sqX, c.sqY);
       const cAir = !s.flying && c.y > WC.groundY + 5 && !c.isHanging && !c.isOnStairs;
@@ -927,6 +930,7 @@ Object.assign(Game.prototype, {
       const u = a.userData;
       const bounce = (o.state === 'walk' || o.state === 'idle') ? Math.abs(Math.sin(o.walkCycle)) * 3 : 0;
       a.position.set(o.x, o.y + bounce, 0);
+      a.scale.setScalar(1 + (CS - 1) * 0.4);
       u.oy = 0;
       u.inner.rotation.set(0, (o.facing || 1) * 0.5, 0, 'YXZ');
       this.fitBlob(a, o.sqX, o.sqY);
@@ -1094,8 +1098,9 @@ Object.assign(Game.prototype, {
     if (T.portrait) {
       // Portrait phone: a tall screen. Show a 600-unit-wide slice (slightly zoomed in) that follows the player,
       // with extra sky above and layered earth below the play field.
-      const visW = D3.portraitViewW;
-      tx = clamp(px, visW / 2, W - visW / 2);
+      this.portraitCamStep();
+      const visW = this.camVisW;
+      tx = this.camCx;
       dist = (visW / cam.aspect / 2) / halfFov;
       k = dist / 665;
       cy = D3.portraitCenterY;
@@ -1145,7 +1150,7 @@ Object.assign(Game.prototype, {
     this.drawBattleFx(ctx);
     for (const o of this.bossList()) {
       if (o.state === 'tele_slam' || o.state === 'tele_dash' || o.state === 'tele_summon') {
-        GFX.text(ctx, '!', o.x, o.y + BOSS.h + 44 + Math.sin(t * 18) * 3, '900 34px "SF Pro Rounded", system-ui, sans-serif', '#ff4d4d', 'center', 'rgba(30,0,0,0.9)', 5);
+        GFX.text(ctx, '!', o.x, o.y + BOSS.h * (1 + (this.charScale - 1) * 0.4) + 44 + Math.sin(t * 18) * 3, '900 34px "SF Pro Rounded", system-ui, sans-serif', '#ff4d4d', 'center', 'rgba(30,0,0,0.9)', 5);
       }
     }
     this.drawWeather(ctx);

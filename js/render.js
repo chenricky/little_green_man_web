@@ -204,11 +204,12 @@ Object.assign(Game.prototype, {
     }
 
     // Big boss(es)
-    for (const o of this.bossList()) this.drawBoss(ctx, o);
+    for (const o of this.bossList()) this.scaledAt(ctx, o.x, o.y, 1 + (this.charScale - 1) * 0.4, () => this.drawBoss(ctx, o));
 
     // Enemies
-    for (const r of this.reds) { this.drawContactShadow(ctx, r.x + WC.redWidth / 2, r.y, WC.redWidth); this.drawThick(ctx, (c) => this.drawRed(c, r), r.x + WC.redWidth / 2, r.y + WC.redHeight / 2); }
-    for (const f of this.flowers) this.drawThick(ctx, (c) => this.drawFlower(c, f), f.x + 13, f.y + 14);
+    const CS = this.charScale;
+    for (const r of this.reds) { this.drawContactShadow(ctx, r.x + WC.redWidth / 2, r.y, WC.redWidth * CS); this.scaledAt(ctx, r.x + WC.redWidth / 2, r.y, CS, () => this.drawThick(ctx, (c) => this.drawRed(c, r), r.x + WC.redWidth / 2, r.y + WC.redHeight / 2)); }
+    for (const f of this.flowers) this.scaledAt(ctx, f.x + 13, f.y, CS, () => this.drawThick(ctx, (c) => this.drawFlower(c, f), f.x + 13, f.y + 14));
 
     // Player + companions (ride with old world during floor transition)
     ctx.save();
@@ -217,16 +218,16 @@ Object.assign(Game.prototype, {
       const k = c.leaveT / 0.65;
       ctx.save();
       ctx.translate(-c.facing * 18 * easeOutCubic(k), 42 * easeOutCubic(k));
-      this.drawCompanion(ctx, c, 1 - k, 1 - 0.55 * k);
+      this.scaledAt(ctx, c.x, c.y, CS, () => this.drawCompanion(ctx, c, 1 - k, 1 - 0.55 * k));
       ctx.restore();
     }
     ctx.save();
     ctx.globalAlpha *= this.p.alpha;
-    for (const c of this.companions) { if (!c.hidden && !c.slot.flying) this.drawCompanion(ctx, c); }
-    if (this.p.grounded) this.drawContactShadow(ctx, this.p.x + WC.playerWidth / 2, this.p.y, WC.playerWidth);
-    this.drawThick(ctx, (c) => this.drawPlayer(c), this.p.x + WC.playerWidth / 2, this.p.y + WC.playerHeight / 2);
+    for (const c of this.companions) { if (!c.hidden && !c.slot.flying) this.scaledAt(ctx, c.x, c.y, CS, () => this.drawCompanion(ctx, c)); }
+    if (this.p.grounded) this.drawContactShadow(ctx, this.p.x + WC.playerWidth / 2, this.p.y, WC.playerWidth * CS);
+    this.scaledAt(ctx, this.p.x + WC.playerWidth / 2, this.p.y, CS, () => this.drawThick(ctx, (c) => this.drawPlayer(c), this.p.x + WC.playerWidth / 2, this.p.y + WC.playerHeight / 2));
     this.drawAxe(ctx);
-    for (const c of this.companions) { if (!c.hidden && c.slot.flying) this.drawCompanion(ctx, c); }
+    for (const c of this.companions) { if (!c.hidden && c.slot.flying) this.scaledAt(ctx, c.x, c.y, CS, () => this.drawCompanion(ctx, c)); }
     ctx.restore();
     ctx.restore();
 
@@ -533,12 +534,32 @@ Object.assign(Game.prototype, {
   },
 
   /* ---------------- Characters ---------------- */
+  /** Draw something scaled about its feet (visual-only character enlargement on portrait phones). */
+  scaledAt(ctx, cx, fy, k, fn) {
+    if (k === 1) { fn(); return; }
+    ctx.save();
+    ctx.translate(cx, fy); ctx.scale(k, k); ctx.translate(-cx, -fy);
+    fn();
+    ctx.restore();
+  },
+
+  /** Portrait camera target: follow the player; in the boss arena zoom out a bit and frame player + boss together. */
+  portraitCamStep() {
+    const px = this.p.x + WC.playerWidth / 2;
+    let vw = D3.portraitViewW, cx = px;
+    const b = this.battle && this.battle.boss;
+    if (b) { vw = 860; cx = (px + b.x) / 2; }
+    this.camVisW = this.camVisW === undefined ? vw : this.camVisW + (vw - this.camVisW) * 0.06;
+    const tcx = clamp(cx, this.camVisW / 2, W - this.camVisW / 2);
+    this.camCx = this.camCx === undefined ? tcx : this.camCx + (tcx - this.camCx) * 0.09;
+  },
+
   /** 2D fallback for tall portrait screens: zoom in a little, follow the player, extend sky above and earth below. */
   apply2DPortraitView(ctx, canvas) {
+    this.portraitCamStep();
     const cw = canvas.width, ch = canvas.height;
-    const VW = D3.portraitViewW, cy = D3.portraitCenterY, S = cw / VW;
-    const target = clamp(this.p.x + WC.playerWidth / 2 - VW / 2, 0, W - VW);
-    this.cam2dX = this.cam2dX === undefined ? target : this.cam2dX + (target - this.cam2dX) * 0.12;
+    const VW = this.camVisW, cy = D3.portraitCenterY, S = cw / VW;
+    this.cam2dX = this.camCx - VW / 2;
     const theme = this.world.skyTheme;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = `rgb(${theme.top.join(',')})`;
@@ -631,10 +652,11 @@ Object.assign(Game.prototype, {
     if (!this.battle || !p.visible) return;
     const pose = this.axePose();
     const f = p.axe ? p.axe.dir : p.facing;
-    const hx = p.x + WC.playerWidth / 2 + f * 10, hy = p.y + WC.playerHeight * 0.52;
+    const CS = this.charScale;
+    const hx = p.x + WC.playerWidth / 2 + f * 10 * CS, hy = p.y + WC.playerHeight * 0.52 * CS;
     ctx.save();
     ctx.translate(hx, hy);
-    ctx.scale(f, 1);
+    ctx.scale(f * CS, CS);
     ctx.rotate(pose.phi);
     // handle
     ctx.fillStyle = 'rgb(150,100,52)'; ctx.strokeStyle = 'rgb(70,42,20)'; ctx.lineWidth = 1.4;
@@ -661,9 +683,10 @@ Object.assign(Game.prototype, {
     if (this.battle && p.axe) {
       const pose = this.axePose();
       if (pose.swing) {
-        const f = p.axe.dir, cx = p.x + WC.playerWidth / 2 + f * 10, cy = p.y + WC.playerHeight * 0.52;
+        const CS = this.charScale;
+        const f = p.axe.dir, cx = p.x + WC.playerWidth / 2 + f * 10 * CS, cy = p.y + WC.playerHeight * 0.52 * CS;
         ctx.save();
-        ctx.translate(cx, cy); ctx.scale(f, 1);
+        ctx.translate(cx, cy); ctx.scale(f * CS, CS);
         const a1 = Math.PI / 2 + pose.phi;                  // current blade direction (y-up canvas angle)
         ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.arc(0, 0, 44, a1 - 0.1, a1 + 0.9); ctx.stroke();
@@ -1059,7 +1082,7 @@ Object.assign(Game.prototype, {
       else if (this.breath <= 2.5) accent = '#fa5757';
       else if (this.breath <= 4.5) accent = '#fca633';
       // Above the head (not beside it) so the timers never cover the character or its buddies
-      const by = Math.min(WC.groundCeilingY - 16, p.y + WC.playerHeight + 22);
+      const by = Math.min(WC.groundCeilingY - 16, p.y + WC.playerHeight * this.charScale + 22);
       ctx.save();
       ctx.translate(cx, by);
       ctx.globalAlpha *= 0.9;
@@ -1084,7 +1107,7 @@ Object.assign(Game.prototype, {
       else if (p.grip <= 1.5) accent = '#fa5757';
       else if (p.grip <= 2.8) accent = '#fcb838';
       const oc = L.isOceanFloor;
-      const by = oc ? Math.min(WC.groundCeilingY - 16, p.y + WC.playerHeight + 48)
+      const by = oc ? Math.min(WC.groundCeilingY - 16, p.y + WC.playerHeight * this.charScale + 48)
                     : Math.min(WC.groundCeilingY - 14, p.y + WC.playerHeight * 0.62);
       ctx.save();
       ctx.translate(cx + (oc ? 0 : sideOffset), by);
