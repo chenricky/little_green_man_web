@@ -302,6 +302,7 @@ Object.assign(Game.prototype, {
     // Pit hazards: jets first, then wave/flame surfaces on top
     for (const hz of world.hazards) this.drawPitJet(ctx, hz);
     for (const hz of world.hazards) this.drawPitSurface(ctx, hz);
+    for (const q of world.pillars || []) this.drawPillar(ctx, q);
 
     // Swaying grass / kelp
     for (const b of world.blades) {
@@ -340,6 +341,40 @@ Object.assign(Game.prototype, {
     ctx.lineTo(fx, fy + 40);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
+    ctx.restore();
+  },
+
+  drawPillar(ctx, q) {
+    const t = this.gameTime, gy = WC.groundY, x = q.x, w = q.width;
+    ctx.save();
+    // warning on the floor before it rises: pulsing hazard stripes + cracks
+    if (q.state === 'telegraph') {
+      const pulse = 0.55 + 0.45 * Math.sin(t * 22);
+      ctx.fillStyle = `rgba(255,176,40,${0.35 + 0.35 * pulse})`;
+      GFX.rr(ctx, x - 5, gy - 1, w + 10, 7, 3); ctx.fill();
+      ctx.strokeStyle = `rgba(60,36,10,${0.55 + 0.3 * pulse})`; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x + 4, gy + 4); ctx.lineTo(x + 12, gy - 2); ctx.lineTo(x + 20, gy + 4); ctx.lineTo(x + 28, gy - 2); ctx.lineTo(x + w - 4, gy + 4);
+      ctx.stroke();
+      GFX.text(ctx, '!', x + w / 2, gy + 34 + Math.sin(t * 18) * 3, '900 26px "SF Pro Rounded", system-ui, sans-serif', '#ffb02e', 'center', 'rgba(40,20,0,0.9)', 4);
+    }
+    if (q.h > 0.5) {
+      const top = gy + q.h;
+      const shake = q.state === 'rising' ? Math.sin(t * 60) * 0.7 : 0;
+      ctx.translate(shake, 0);
+      const g = ctx.createLinearGradient(x, 0, x + w, 0);
+      g.addColorStop(0, 'rgb(132,142,164)'); g.addColorStop(0.45, 'rgb(176,186,206)'); g.addColorStop(1, 'rgb(96,106,130)');
+      ctx.fillStyle = g; ctx.strokeStyle = 'rgb(48,56,78)'; ctx.lineWidth = 2.4;
+      GFX.rr(ctx, x, gy - 2, w, q.h + 2, 5); ctx.fill(); ctx.stroke();
+      // carved bands
+      ctx.strokeStyle = 'rgba(48,56,78,0.45)'; ctx.lineWidth = 1.6;
+      for (let by = gy + 22; by < top - 6; by += 26) { ctx.beginPath(); ctx.moveTo(x + 2, by); ctx.lineTo(x + w - 2, by); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.22)'; GFX.rr(ctx, x + 6, gy + 4, 6, Math.max(2, q.h - 10), 3); ctx.fill();
+      // cap with hazard stripes
+      ctx.fillStyle = 'rgb(242,196,64)'; GFX.rr(ctx, x - 2, top - 9, w + 4, 11, 4); ctx.fill(); ctx.strokeStyle = 'rgb(48,56,78)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = 'rgba(40,30,10,0.75)';
+      for (let sx = x + 2; sx < x + w - 6; sx += 14) { ctx.beginPath(); ctx.moveTo(sx, top - 8); ctx.lineTo(sx + 7, top - 8); ctx.lineTo(sx + 3, top + 1); ctx.lineTo(sx - 4, top + 1); ctx.closePath(); ctx.fill(); }
+    }
     ctx.restore();
   },
 

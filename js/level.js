@@ -86,6 +86,25 @@ const FLOOR_TEMPLATES = [
   { pits: [[154, 92, 'fire'], [428, 100, 'water'], [716, 88, 'fire']], stones: [[318, 36, 32], [604, 34, 34]] },
 ];
 
+/* Third obstacle: a stone pillar that slowly rises from the floor until it touches the ceiling. */
+const PILLAR = {
+  width: 40,
+  telegraph: 1.0,       // ground cracks / rumble before it starts to rise
+  riseSpeed: 46,        // px/s -> ~4.2 s from the floor to the ceiling
+  hold: 1.5,            // stays wedged against the ceiling
+  sinkSpeed: 110,       // px/s going back down
+};
+
+/* Small deterministic PRNG so a floor keeps the same obstacles when the player respawns on it. */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 class FloorLayout {
   static build(floorNum, isOceanFloor = false) {
     const L = new FloorLayout();
@@ -97,7 +116,25 @@ class FloorLayout {
     L.isOceanFloor = isOceanFloor;
     L.season = seasonForFloor(floorNum);
 
-    L.pits = isOceanFloor ? [] : tmpl.pits.map(p => ({ x: p[0], width: p[1], kind: p[2] })).sort((a, b) => a.x - b.x);
+    // Obstacle slots come from the floor template, but each slot randomly becomes a water pit, a fire pit,
+    // a rising pillar, or stays plain ground - so not every floor has every kind (shorter on portrait phones).
+    L.pillars = [];
+    if (isOceanFloor) {
+      L.pits = [];
+    } else {
+      const rng = mulberry32((FloorLayout.seed ^ Math.imul(floorNum, 2654435761)) >>> 0);
+      const kinds = tmpl.pits.map(() => {
+        const r = rng();
+        return r < 0.27 ? 'water' : r < 0.54 ? 'fire' : r < 0.82 ? 'pillar' : 'none';
+      });
+      if (kinds.every((k) => k === 'none')) kinds[Math.floor(rng() * kinds.length)] = ['water', 'fire', 'pillar'][Math.floor(rng() * 3)];
+      L.pits = [];
+      tmpl.pits.forEach((p, i) => {
+        if (kinds[i] === 'water' || kinds[i] === 'fire') L.pits.push({ x: p[0], width: p[1], kind: kinds[i] });
+        else if (kinds[i] === 'pillar') L.pillars.push({ x: Math.round(p[0] + p[1] / 2 - PILLAR.width / 2), width: PILLAR.width });
+      });
+      L.pits.sort((a, b) => a.x - b.x);
+    }
 
     L.groundSegments = [];
     let cursor = 0;
@@ -114,7 +151,8 @@ class FloorLayout {
         { x: 718, y: WC.groundY, width: 34, height: 30 },
       ];
     } else {
-      L.stones = tmpl.stones.map(s => ({ x: s[0], y: WC.groundY, width: s[1], height: s[2] }));
+      L.stones = tmpl.stones.map(s => ({ x: s[0], y: WC.groundY, width: s[1], height: s[2] }))
+        .filter(s => !L.pillars.some(q => s.x + s.width > q.x - 26 && s.x < q.x + q.width + 26));
     }
 
     const sfW = 492;
@@ -139,6 +177,8 @@ class FloorLayout {
     return false;
   }
 }
+
+FloorLayout.seed = (Math.random() * 4294967296) >>> 0;   // new obstacle arrangement every time the page loads
 
 /* ---------- 1D spring-column water surface ---------- */
 class WaterWaveSim {

@@ -331,6 +331,8 @@ class SoundEngine {
   playBossRoar() { this._tone('sawtooth', 150, 62, 0.55, 0.12, 0, -0.1); this._tone('square', 96, 48, 0.6, 0.08, 0.04, 0.1); this._noise(0.5, 0.1, 0, 900, 200); }
   playBossTelegraph() { this._tone('square', 220, 330, 0.12, 0.07); this._tone('square', 220, 330, 0.12, 0.07, 0.16); }
   playBossDie() { this._thud(150, 40, 0.7, 0.26); this._tone('sawtooth', 220, 40, 0.9, 0.12); this._noise(0.8, 0.14, 0.05, 1600, 120); }
+  playPillarRumble() { this._noise(0.9, 0.12, 0, 380, 90); this._tone('sine', 70, 46, 0.9, 0.12); }
+  playPillarSlam() { this._thud(120, 38, 0.5, 0.26); this._noise(0.4, 0.14, 0.02, 1400, 200); }
   playHitWrong() { this._tone('square', 185, 92, 0.20, 0.10); }
   playPitFall() { this._tone('triangle', 340, 68, 0.40, 0.18); }
   playFloorAdvanceChime() {

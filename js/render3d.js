@@ -164,6 +164,22 @@ Object.assign(Game.prototype, {
       hz._jet3 = m;
     });
 
+    // Rising pillars (animated each frame)
+    for (const q of world.pillars || []) {
+      const stoneM = FX3.mat('pillarStone', () => new THREE.MeshStandardMaterial({ color: col('rgb(168,178,200)'), roughness: 0.65 }));
+      const capM = FX3.mat('pillarCap', () => new THREE.MeshStandardMaterial({ color: col('rgb(242,196,64)'), roughness: 0.5, emissive: col('rgb(90,60,0)'), emissiveIntensity: 0.35 }));
+      const body = new THREE.Mesh(FX3.geo('unitbox', () => new THREE.BoxGeometry(1, 1, 1)), stoneM);
+      const cap = new THREE.Mesh(FX3.geo('unitbox', () => new THREE.BoxGeometry(1, 1, 1)), capM);
+      const warn = new THREE.Mesh(FX3.geo('warnplane', () => { const gg = new THREE.PlaneGeometry(1, 1); gg.rotateX(-Math.PI / 2); return gg; }),
+        new THREE.MeshBasicMaterial({ map: FX3.glowTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0 }));
+      body.visible = cap.visible = false;
+      warn.position.set(q.x + q.width / 2, WC.groundY + 0.8, 0);
+      warn.scale.set(q.width * 2.4, 1, 110);
+      warn.renderOrder = 4;
+      g.add(body, cap, warn);
+      q._m3 = { body, cap, warn };
+    }
+
     // Stones
     for (const s of L.stones) {
       const m = new THREE.Mesh(
@@ -1009,6 +1025,21 @@ Object.assign(Game.prototype, {
           }
         }
       }
+      for (const q of w.pillars || []) {
+        const m = q._m3;
+        if (!m) continue;
+        const gy = WC.groundY, show = q.h > 0.5;
+        m.body.visible = m.cap.visible = show;
+        if (show) {
+          const sh = q.state === 'rising' ? Math.sin(t * 60) * 0.6 : 0;
+          m.body.scale.set(q.width, q.h, 96);
+          m.body.position.set(q.x + q.width / 2 + sh, gy + q.h / 2, 0);
+          m.cap.scale.set(q.width + 5, 10, 100);
+          m.cap.position.set(q.x + q.width / 2 + sh, gy + q.h - 3, 0);
+        }
+        const warn = q.state === 'telegraph';
+        m.warn.material.opacity = warn ? 0.55 + 0.4 * Math.sin(t * 22) : 0;
+      }
       this.update3DBlades(w);
       if (w._ocean3) this.update3DOcean(w, t);
     };
@@ -1152,6 +1183,9 @@ Object.assign(Game.prototype, {
       if (o.state === 'tele_slam' || o.state === 'tele_dash' || o.state === 'tele_summon') {
         GFX.text(ctx, '!', o.x, o.y + BOSS.h * (1 + (this.charScale - 1) * 0.4) + 44 + Math.sin(t * 18) * 3, '900 34px "SF Pro Rounded", system-ui, sans-serif', '#ff4d4d', 'center', 'rgba(30,0,0,0.9)', 5);
       }
+    }
+    for (const q of world.pillars || []) {
+      if (q.state === 'telegraph') GFX.text(ctx, '!', q.x + q.width / 2, WC.groundY + 38 + Math.sin(t * 18) * 3, '900 26px "SF Pro Rounded", system-ui, sans-serif', '#ffb02e', 'center', 'rgba(40,20,0,0.9)', 4);
     }
     this.drawWeather(ctx);
     this.drawFx(ctx);

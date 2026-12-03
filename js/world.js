@@ -40,6 +40,10 @@ Object.assign(Game.prototype, {
       layer: GFX.renderLevelLayer(layout),
       blades: [],
       hazards: [],
+      pillars: (layout.pillars || []).map((q, i) => ({
+        x: q.x, width: q.width, state: 'idle', timer: rand(3.4, 6.5) + i * 1.8, h: 0,
+        maxH: WC.groundCeilingY - WC.groundY, fxAccum: 0,
+      })),
       fish: [],
     };
     const sc = SEASONS[layout.season];
@@ -351,9 +355,11 @@ Object.assign(Game.prototype, {
   },
 
   blockingPitAhead(x, width, walkDir) {
-    for (const hz of this.world.hazards) {
-      if (!this.hazardBlocking(hz)) continue;
-      const pit = hz.pit;
+    const zones = [];
+    for (const hz of this.world.hazards) if (this.hazardBlocking(hz)) zones.push(hz.pit);
+    for (const q of this.world.pillars || []) if (q.state !== 'idle') zones.push(q);
+    for (const pit of zones) {
+      const hz = pit;
       if (walkDir < 0) {
         const edge = pit.x + pit.width;
         if (x >= edge - 6 && x <= edge + 18) return hz;
@@ -368,7 +374,8 @@ Object.assign(Game.prototype, {
   updatePitHazards(dt) {
     const hazards = this.world.hazards;
     const maxConcurrent = this.floorNum >= 4 ? 2 : 1;
-    let active = hazards.filter(h => h.state !== 'idle').length;
+    let active = hazards.filter(h => h.state !== 'idle').length + (this.world.pillars || []).filter(q => q.state !== 'idle').length;
+    this.updatePillars(dt);
 
     for (const hz of hazards) {
       if (hz.wave) hz.wave.step(dt);

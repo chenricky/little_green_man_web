@@ -462,6 +462,7 @@ class Game {
     if (reason === 'pitFire') { p.vy = 320; this.squash(0.78, 1.28); }
     else if (reason === 'pitWater') p.vy = -40;
     else if (reason === 'outOfBreath') p.vy = 36;
+    else if (reason === 'crush') { p.vy = -40; this.squash(1.6, 0.3); this.shake = 8; }
     else p.vy = -80;
     this.syncHud();
   }
@@ -618,6 +619,7 @@ class Game {
         if (keys.right) moveDir += 1;
       }
       p.vx = moveDir * WC.hangMoveSpeed;
+      const hangPrevX = p.x;
       if (moveDir !== 0) {
         p.facing = moveDir;
         p.x = clamp(p.x + p.vx * dt, 4, W - 4 - WC.playerWidth);
@@ -632,6 +634,8 @@ class Game {
       } else {
         p.hangStepAccum = 0;
       }
+      this.hangVsPillars(hangPrevX);
+      if (this.phase !== 'playing') return;
 
       p.grip = Math.max(0, p.grip - dt * (moveDir !== 0 ? WC.gripMoveDrain : 1.0));
       if (p.grip <= 0) {
@@ -827,6 +831,9 @@ class Game {
         }
       }
     }
+
+    this.playerVsPillars(prevY);
+    if (this.phase !== 'playing') return;
 
     // Coyote time & buffered jump
     if (p.grounded) {

@@ -23,6 +23,7 @@ FloorLayout.buildArena = function (floorNum, season) {
   L.isOceanFloor = false; L.isArena = true;
   L.season = season || 'spring';
   L.pits = [];
+  L.pillars = [];
   L.groundSegments = [{ x: 0, width: W }];
   L.stones = [];
   // Unused structures are parked far off-screen so existing code that reads them stays harmless.
