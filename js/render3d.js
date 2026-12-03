@@ -8,6 +8,8 @@ const D3 = {
   fov: 26,             // narrow lens: spheres (stones) near the screen edges are barely stretched
   portraitViewW: 560,  // world units visible across a portrait phone screen (slightly zoomed in)
   portraitCenterY: 320,
+  battleViewW: 560,        // boss arena: world units visible across the screen when the fighters are close (landscape)
+  battleViewWPortrait: 420, // ...and on a portrait phone
 };
 
 const col = (c, a) => new THREE.Color(Array.isArray(c) ? `rgb(${c[0]},${c[1]},${c[2]})` : c);
@@ -1132,23 +1134,13 @@ Object.assign(Game.prototype, {
     const cam = T.camera;
     const sh = this.shake > 0.1 ? this.shake : 0;
     const halfFov = Math.tan(THREE.MathUtils.degToRad(D3.fov / 2));
-    let tx, dist, k, cy;
-    if (T.portrait) {
-      // Portrait phone: a tall screen. Show a 600-unit-wide slice (slightly zoomed in) that follows the player,
-      // with extra sky above and layered earth below the play field.
-      this.portraitCamStep();
-      const visW = this.camVisW;
-      tx = this.camCx;
-      dist = (visW / cam.aspect / 2) / halfFov;
-      k = dist / 665;
-      cy = D3.portraitCenterY;
-    } else {
-      tx = this.battle ? W / 2 : W / 2 + (px - W / 2) * 0.55;
-      dist = (H / 2) / halfFov * 0.80;
-      k = 1;
-      cy = H / 2;
-    }
-    T.camX += (tx - T.camX) * Math.min(1, 0.06 * 60 * 0.016 * 1.0);
+    // The framing (how much is visible, where it is centred) comes from the shared camera: normal play follows the player,
+    // the boss arena eases in for a closer look. Portrait phones show a narrow slice of the tall screen.
+    const ct = this.cameraStep();
+    const dist = ct.vw / (2 * halfFov * cam.aspect);
+    const k = T.portrait ? dist / 665 : 1;
+    const cy = ct.cy;
+    T.camX = ct.cx;
     // gentle "breathing" camera drift keeps the scene alive without being distracting
     const bx = Math.sin(t * 0.37) * 3.2 * k, by = Math.sin(t * 0.55) * 2.0 * k;
     const camZ = dist + 110 * k;

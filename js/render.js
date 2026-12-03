@@ -595,37 +595,63 @@ Object.assign(Game.prototype, {
     ctx.restore();
   },
 
-  /** Portrait camera target: follow the player; in the boss arena zoom out a bit and frame player + boss together. */
-  portraitCamStep() {
+  /** Camera framing shared by the 2D and 3D renderers: how much of the world is visible (vw), the centre x and the centre y.
+      Normal play is unchanged. In the boss arena (no pits, pillars or ceiling) the view eases in so the fighters are bigger;
+      it zooms back out when they get far apart so both stay on screen. */
+  cameraStep() {
+    const portrait = !!this.portraitView;
     const px = this.p.x + WC.playerWidth / 2;
-    let vw = D3.portraitViewW, cx = px;
-    const b = this.battle && this.battle.boss;
-    if (b) { vw = 860; cx = (px + b.x) / 2; }
-    this.camVisW = this.camVisW === undefined ? vw : this.camVisW + (vw - this.camVisW) * 0.06;
-    const tcx = clamp(cx, this.camVisW / 2, W - this.camVisW / 2);
-    this.camCx = this.camCx === undefined ? tcx : this.camCx + (tcx - this.camCx) * 0.09;
+    let nvw, ncx, ncy;
+    if (portrait) { nvw = D3.portraitViewW; ncx = px; ncy = D3.portraitCenterY; }
+    else { nvw = 768; ncx = W / 2 + (px - W / 2) * 0.55; ncy = H / 2; }
+    const zt = (this.battle && this.world.layout.isArena) ? 1 : 0;
+    this.battleZ = this.battleZ === undefined ? zt : this.battleZ + (zt - this.battleZ) * 0.06;
+    if (Math.abs(zt - this.battleZ) < 0.003) this.battleZ = zt;
+    const z = this.battleZ;
+    if (z > 0) {
+      const b = this.battle && this.battle.boss;
+      const bx = b ? b.x : W - 150;
+      const gap = Math.abs(px - bx);
+      const bvw = clamp(gap + 300, portrait ? D3.battleViewWPortrait : D3.battleViewW, 900);
+      const bcx = clamp((px + bx) / 2, px - (bvw / 2 - 110), px + (bvw / 2 - 110));   // fighters' midpoint, but the player always stays well inside the view
+      nvw = lerp(nvw, bvw, z); ncx = lerp(ncx, bcx, z); ncy = lerp(ncy, portrait ? D3.portraitCenterY : 172, z);
+    }
+    if (portrait || z > 0) ncx = clamp(ncx, nvw / 2, W - nvw / 2);
+    const f = this.camVisW === undefined ? 1 : 0.07;
+    this.camVisW = this.camVisW === undefined ? nvw : this.camVisW + (nvw - this.camVisW) * f;
+    this.camCx = this.camCx === undefined ? ncx : this.camCx + (ncx - this.camCx) * f;
+    this.camCy = this.camCy === undefined ? ncy : this.camCy + (ncy - this.camCy) * f;
+    return { vw: this.camVisW, cx: this.camCx, cy: this.camCy };
   },
 
-  /** 2D fallback for tall portrait screens: zoom in a little, follow the player, extend sky above and earth below. */
-  apply2DPortraitView(ctx, canvas) {
-    this.portraitCamStep();
+  /** Sets the 2D transform for the current view (landscape / zoomed boss arena / portrait phone). */
+  apply2DView(ctx, canvas, dpr, portrait) {
+    const ct = this.cameraStep();
     const cw = canvas.width, ch = canvas.height;
-    const VW = this.camVisW, cy = D3.portraitCenterY, S = cw / VW;
-    this.cam2dX = this.camCx - VW / 2;
-    const theme = this.world.skyTheme;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = `rgb(${theme.top.join(',')})`;
-    ctx.fillRect(0, 0, cw, ch);
-    const y0 = ch / 2 + cy * S;                        // canvas row of world y = 0
-    const yd = y0;
-    GFX.skyFloorY = 0;
-    if (yd < ch) {
-      const g = ctx.createLinearGradient(0, yd, 0, ch);
-      g.addColorStop(0, 'rgb(160,110,96)'); g.addColorStop(0.5, 'rgb(112,74,78)'); g.addColorStop(1, 'rgb(60,38,56)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, yd, cw, ch - yd);
+    if (portrait) {
+      const S = cw / ct.vw;
+      this.cam2dX = ct.cx - ct.vw / 2;
+      const theme = this.world.skyTheme;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = `rgb(${theme.top.join(',')})`;
+      ctx.fillRect(0, 0, cw, ch);
+      const y0 = ch / 2 + ct.cy * S;                        // canvas row of world y = 0
+      GFX.skyFloorY = 0;
+      if (y0 < ch) {
+        const g = ctx.createLinearGradient(0, y0, 0, ch);
+        g.addColorStop(0, 'rgb(160,110,96)'); g.addColorStop(0.5, 'rgb(112,74,78)'); g.addColorStop(1, 'rgb(60,38,56)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, y0, cw, ch - y0);
+      }
+      ctx.setTransform(S, 0, 0, -S, -this.cam2dX * S, y0);
+    } else if (this.battleZ > 0.002) {
+      const S = cw / ct.vw;
+      GFX.skyFloorY = -10;
+      ctx.setTransform(S, 0, 0, -S, -(ct.cx - ct.vw / 2) * S, ch / 2 + ct.cy * S);
+    } else {
+      GFX.skyFloorY = -10;
+      ctx.setTransform(dpr, 0, 0, -dpr, 0, H * dpr);
     }
-    ctx.setTransform(S, 0, 0, -S, -this.cam2dX * S, y0);
   },
 
   /* ---------------- Big boss + axe + battle FX ---------------- */

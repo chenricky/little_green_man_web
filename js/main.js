@@ -583,8 +583,7 @@
     if (game.mode3d && game.t3) {
       game.draw3D(ctx);
     } else {
-      if (view.portrait) game.apply2DPortraitView(ctx, canvas);
-      else { GFX.skyFloorY = -10; ctx.setTransform(dpr, 0, 0, -dpr, 0, H * dpr); }
+      game.apply2DView(ctx, canvas, dpr, view.portrait);
       game.draw(ctx);
     }
 
