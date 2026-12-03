@@ -82,7 +82,7 @@ class Game {
       sqX: 1, sqY: 1, sqVX: 0, sqVY: 0,
       sprout: 0, sproutVel: 0, lean: 0, hangAngle: 0, hangAngVel: 0,
       happyEye: 0, chomp: 0, idle: 0, nextFidget: 3.8, idleLook: 0, idleLookT: 0,
-      dyingT: 0, appearScale: 1, alpha: 1,
+      dyingT: 0, appearScale: 1, alpha: 1, flip: null,
     };
   }
 
@@ -255,6 +255,8 @@ class Game {
     this.jumpBuffer = 0;
     p.isJumping = true;
     p.jumpHold = 0;
+    p.flip = { t: -0.03, dur: 0.38, dir: p.facing || 1 };   // one somersault per jump (visual only)
+    this.audio.playFlip();
     this.squash(0.76, 1.28);
     for (const c of this.companions) c.triggerJump();
     const cx = p.x + WC.playerWidth / 2;

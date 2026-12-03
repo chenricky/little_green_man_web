@@ -207,7 +207,7 @@ Object.assign(Game.prototype, {
     if (p.axe && p.axe.t < p.axe.dur * 0.62) return;   // can't spam: finish most of the swing first
     p.axe = { t: 0, dur: BOSS.axeDur, hit: false, dir: p.facing };
     // A double tap starts with the first tap's jump: on the ground, cancel the hop so it reads as a standing swing.
-    if (p.y - WC.groundY < 46 && p.vy > 0) { p.vy = -40; p.isJumping = false; p.jumpHold = 0; }
+    if (p.y - WC.groundY < 46 && p.vy > 0) { p.vy = -40; p.isJumping = false; p.jumpHold = 0; p.flip = null; }
     this.squash(1.14, 0.88);
     this.audio.playAxeSwing();
   },

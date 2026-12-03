@@ -236,7 +236,7 @@ GFX.paintGroundSegment = function (ctx, seg, layout) {
     if (season === 'winter') {
       g.addColorStop(0, 'rgb(61,61,77)'); g.addColorStop(0.55, 'rgb(97,92,107)'); g.addColorStop(1, 'rgb(122,112,122)');
     } else {
-      g.addColorStop(0, 'rgb(77,41,20)'); g.addColorStop(0.55, 'rgb(117,69,36)'); g.addColorStop(1, 'rgb(143,89,48)');
+      g.addColorStop(0, 'rgb(88,54,66)'); g.addColorStop(0.55, 'rgb(128,84,84)'); g.addColorStop(1, 'rgb(160,110,96)');
     }
     ctx.fillStyle = g; ctx.fillRect(x, 0, w, h);
     ctx.fillStyle = 'rgba(61,31,13,0.18)';

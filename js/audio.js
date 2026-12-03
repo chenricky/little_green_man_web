@@ -333,6 +333,7 @@ class SoundEngine {
   playBossDie() { this._thud(150, 40, 0.7, 0.26); this._tone('sawtooth', 220, 40, 0.9, 0.12); this._noise(0.8, 0.14, 0.05, 1600, 120); }
   playPillarRumble() { this._noise(0.9, 0.12, 0, 380, 90); this._tone('sine', 70, 46, 0.9, 0.12); }
   playPillarSlam() { this._thud(120, 38, 0.5, 0.26); this._noise(0.4, 0.14, 0.02, 1400, 200); }
+  playFlip() { this._noise(0.2, 0.06, 0.03, 2800, 800); this._tone('sine', 420, 760, 0.16, 0.05, 0.02); }
   playHitWrong() { this._tone('square', 185, 92, 0.20, 0.10); }
   playPitFall() { this._tone('triangle', 340, 68, 0.40, 0.18); }
   playFloorAdvanceChime() {

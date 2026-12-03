@@ -61,20 +61,26 @@ const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a === undefined ? (c[3] =
 /* ---------- Seasons ---------- */
 const SEASON_ORDER = ['spring', 'summer', 'fall', 'winter'];
 const SEASONS = {
-  spring: { label: 'Spring', icon: '🌸', color: '#ffb8d6', turfTop: [107, 235, 143], turfMid: [66, 209, 117], turfDeep: [36, 163, 87], hillFar: [133, 199, 168, 0.36], hillNear: [97, 189, 133, 0.40], cap: [87, 214, 122, 0.88] },
-  summer: { label: 'Summer', icon: '☀️', color: '#73f28f', turfTop: [61, 214, 112], turfMid: [36, 184, 87], turfDeep: [20, 138, 66], hillFar: [87, 189, 143, 0.36], hillNear: [56, 163, 102, 0.42], cap: [51, 184, 97, 0.88] },
-  fall:   { label: 'Fall', icon: '🍁', color: '#fca63d', turfTop: [235, 158, 56], turfMid: [199, 107, 36], turfDeep: [143, 66, 23], hillFar: [194, 117, 71, 0.38], hillNear: [168, 87, 41, 0.44], cap: [219, 122, 41, 0.88] },
-  winter: { label: 'Winter', icon: '❄️', color: '#c7ebff', turfTop: [237, 247, 255], turfMid: [204, 230, 250], turfDeep: [153, 194, 235], hillFar: [184, 214, 245, 0.42], hillNear: [158, 194, 230, 0.46], cap: [240, 250, 255, 0.95] },
+  // Dusty, harmonised turf colours: a bright accent on top, muted body below (Skate-City-style limited palette)
+  spring: { label: 'Spring', icon: '🌸', color: '#ffb8d6', turfTop: [140, 208, 152], turfMid: [92, 168, 132], turfDeep: [58, 116, 104], hillFar: [150, 126, 168, 0.42], hillNear: [112, 112, 150, 0.46], cap: [112, 190, 138, 0.88] },
+  summer: { label: 'Summer', icon: '☀️', color: '#73f28f', turfTop: [168, 212, 118], turfMid: [114, 172, 100], turfDeep: [70, 122, 88], hillFar: [110, 150, 160, 0.40], hillNear: [78, 120, 128, 0.46], cap: [128, 182, 106, 0.88] },
+  fall:   { label: 'Fall', icon: '🍁', color: '#fca63d', turfTop: [246, 176, 96], turfMid: [208, 120, 78], turfDeep: [146, 80, 72], hillFar: [186, 104, 120, 0.42], hillNear: [138, 80, 108, 0.48], cap: [226, 138, 84, 0.88] },
+  winter: { label: 'Winter', icon: '❄️', color: '#c7ebff', turfTop: [236, 242, 255], turfMid: [192, 206, 238], turfDeep: [142, 160, 208], hillFar: [170, 170, 214, 0.44], hillNear: [138, 140, 196, 0.48], cap: [240, 246, 255, 0.95] },
 };
 const seasonForFloor = (f) => SEASON_ORDER[(Math.max(1, f) - 1) % 4];
 
 /* ---------- Sky themes ---------- */
 const SKY_THEMES = [
-  { top: [89, 184, 245], mid: [171, 224, 252], bottom: [227, 245, 255], sun: [255, 242, 143], hillFar: [122, 204, 163, 0.34], hillNear: [92, 191, 133, 0.30], stars: false },
-  { top: [71, 148, 242], mid: [148, 209, 252], bottom: [219, 237, 255], sun: [255, 232, 92], hillFar: [102, 194, 153, 0.32], hillNear: [71, 179, 122, 0.28], stars: false },
-  { top: [61, 158, 230], mid: [163, 199, 242], bottom: [252, 214, 168], sun: [252, 189, 107], hillFar: [122, 171, 143, 0.34], hillNear: [89, 148, 115, 0.32], stars: false },
-  { top: [92, 97, 199], mid: [224, 115, 166], bottom: [252, 209, 148], sun: [252, 158, 143], hillFar: [97, 82, 140, 0.38], hillNear: [66, 61, 112, 0.34], stars: true },
-  { top: [28, 33, 87], mid: [61, 64, 148], bottom: [122, 140, 209], sun: [235, 240, 255], hillFar: [41, 56, 107, 0.45], hillNear: [31, 46, 87, 0.42], stars: true },
+  // golden morning
+  { top: [96, 150, 196], mid: [244, 178, 150], bottom: [255, 224, 180], sun: [255, 228, 176], hillFar: [150, 122, 166, 0.46], hillNear: [112, 98, 148, 0.50], stars: false },
+  // teal afternoon
+  { top: [58, 126, 164], mid: [128, 184, 192], bottom: [250, 216, 170], sun: [255, 232, 156], hillFar: [98, 152, 164, 0.44], hillNear: [66, 120, 134, 0.48], stars: false },
+  // magenta sunset
+  { top: [80, 74, 152], mid: [232, 112, 132], bottom: [255, 186, 124], sun: [255, 172, 114], hillFar: [150, 82, 124, 0.50], hillNear: [102, 62, 114, 0.55], stars: false },
+  // indigo dusk
+  { top: [42, 48, 108], mid: [142, 86, 152], bottom: [250, 152, 124], sun: [255, 156, 124], hillFar: [76, 62, 122, 0.55], hillNear: [52, 46, 98, 0.60], stars: true },
+  // night
+  { top: [20, 24, 58], mid: [54, 58, 122], bottom: [130, 112, 172], sun: [228, 234, 255], hillFar: [36, 42, 94, 0.60], hillNear: [26, 32, 76, 0.62], stars: true },
 ];
 const skyThemeForFloor = (f) => SKY_THEMES[(Math.max(1, f) - 1) % SKY_THEMES.length];
 
