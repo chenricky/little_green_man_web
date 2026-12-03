@@ -208,7 +208,7 @@ Object.assign(Game.prototype, {
     this.spawnSparkles(cx, p.y + WC.playerHeight / 2, '#fa6161', 12);
     this.spawnCallout(cx, p.y + WC.playerHeight + 22, '💔', '#f55252');
     this.audio.playHitWrong();
-    if (this.hearts <= 0) this.battleLost();
+    if (this.hearts <= 0) this.beginEnding('lose');
   },
 
   /* ---------------- Axe ---------------- */
@@ -376,6 +376,8 @@ Object.assign(Game.prototype, {
           this.spawnDust(o.x + rand(-26, 26), o.y + rand(6, 66), 2, 'rgba(255,220,150,0.9)');
         }
         this.shake = Math.max(this.shake, 3);
+        // the "photo" of the victory: mid-explosion, while the boss is still on screen
+        if (o.deadT >= 0.45 && !b.snapTaken) { b.snapTaken = true; this.requestSnapshot(); }
         if (o.deadT > 1.3 && b.state === 'fight') this.bossDefeated();
         break;
     }
@@ -479,8 +481,8 @@ Object.assign(Game.prototype, {
 
   bossDefeated() {
     const b = this.battle, p = this.p;
-    b.state = 'won'; b.wt = 0;
     const gain = Math.round(100 * this.comboMultiplier);
+    b.gain = gain;
     this.score += gain;
     this.cleanStreak += 3;
     this.scoreGoodTimer = 0.8;
@@ -490,6 +492,28 @@ Object.assign(Game.prototype, {
     this.spawnPetals(b.boss.x, b.boss.y + 40, 40);
     this.spawnSparkles(b.boss.x, b.boss.y + 40, '#ffeb5c', 28);
     this.audio.playFloorAdvanceChime();
+    this.beginEnding('win');
     this.syncHud();
+  },
+
+  /* ---------------- Ending snapshot: a photo of the final moment, shown before returning to the game ---------------- */
+  requestSnapshot() { this.snapReq = true; this.endingSnap = null; },
+
+  beginEnding(kind) {
+    const b = this.battle;
+    if (!b || b.state === 'ending') return;
+    b.state = 'ending'; b.endKind = kind; b.endT = 0;
+    this.clearInputs();
+    if (kind === 'lose') { this.requestSnapshot(); this.waves = []; }   // freeze this very moment
+    this.audio.playShutter();
+  },
+
+  /** Called when the player taps the card or it times out: carry on with the normal win / lose flow. */
+  finishEnding() {
+    const b = this.battle;
+    if (!b || b.state !== 'ending') return;
+    this.endingSnap = null; this.snapReq = false;
+    if (b.endKind === 'win') { b.state = 'won'; b.wt = 0; }
+    else this.battleLost();
   },
 });

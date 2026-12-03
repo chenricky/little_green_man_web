@@ -421,9 +421,36 @@
   const elBossHud = document.getElementById('boss-hud'), elBossFill = document.getElementById('boss-bar-fill');
   const elHearts = document.getElementById('hearts'), elBanner = document.getElementById('boss-banner'), elFade = document.getElementById('screen-fade');
   let lastBattleKey = '';
+  const elEnding = document.getElementById('ending'), elEndImg = document.getElementById('ending-img');
+  const elEndTitle = document.getElementById('ending-title'), elEndSub = document.getElementById('ending-sub'), elEndSave = document.getElementById('ending-save');
+  let endingShownAt = 0, endingKey = '';
+  function syncEndingDOM(h) {
+    const e = h.ending;
+    const key = e ? e.kind + e.img.length : '';
+    if (key === endingKey) return;
+    endingKey = key;
+    elEnding.classList.toggle('hidden', !e);
+    if (!e) { elEndImg.removeAttribute('src'); return; }
+    endingShownAt = performance.now();
+    elEnding.classList.toggle('win', e.kind === 'win');
+    elEndImg.src = e.img;
+    elEndSave.href = e.img;
+    elEndTitle.textContent = e.kind === 'win' ? '🏆 BOSS DEFEATED!  打敗大魔王' : '💀 DEFEATED…  被大魔王擊敗';
+    elEndSub.textContent = e.kind === 'win' ? `Floor ${e.floor}  ·  +${e.gain}  ·  Score ${e.score}` : `Floor ${e.floor}  ·  you will respawn on this floor`;
+    // restart the pop / flash animations
+    elEnding.classList.remove('shoot'); void elEnding.offsetWidth; elEnding.classList.add('shoot');
+  }
+  elEnding.addEventListener('click', (ev) => {
+    if (ev.target === elEndSave) return;                 // saving the photo must not dismiss it
+    if (performance.now() - endingShownAt < 700) return; // ignore the tap that was still part of the fight
+    game.finishEnding();
+    syncDOM();
+  });
+
   function syncBattleDOM() {
     const h = game.hud;
     if (!h) return;
+    syncEndingDOM(h);
     const b = h.battle;
     const inFight = !!b && b.state !== 'in';
     const key = b ? `${b.state}|${b.hp}|${b.hearts}|${b.banner}` : 'none';
@@ -585,6 +612,18 @@
     } else {
       game.apply2DView(ctx, canvas, dpr, view.portrait);
       game.draw(ctx);
+    }
+    // Ending snapshot: composite the WebGL canvas + the 2D canvas right after drawing (the GL buffer is only valid now)
+    if (game.snapReq) {
+      game.snapReq = false;
+      try {
+        const sc = document.createElement('canvas');
+        sc.width = canvas.width; sc.height = canvas.height;
+        const sx = sc.getContext('2d');
+        if (game.mode3d && game.t3) sx.drawImage(glCanvas, 0, 0, sc.width, sc.height);
+        sx.drawImage(canvas, 0, 0);
+        game.endingSnap = sc.toDataURL('image/jpeg', 0.88);
+      } catch (e) { game.endingSnap = null; }
     }
 
     requestAnimationFrame(frame);

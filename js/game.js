@@ -505,6 +505,16 @@ class Game {
     }
     if (this.paused) return;
 
+    // Boss ending: the action is frozen while the snapshot card is on screen (sparks keep drifting)
+    if (this.battle && this.battle.state === 'ending') {
+      const b = this.battle;
+      this.gameTime += dt; b.endT += dt;
+      this.updateAmbient(dt); this.updateFx(dt); this.updateShake(dt);
+      if (this.endingSnap ? b.endT > 8 : b.endT > 1.2) this.finishEnding();   // no snapshot available -> do not hang here
+      this.syncHud();
+      return;
+    }
+
     if (this.hitstop > 0) {
       this.hitstop = Math.max(0, this.hitstop - dt);
       this.updateShake(dt);
@@ -1010,6 +1020,8 @@ class Game {
         hearts: this.hearts, maxHearts: BOSS.hearts, fade: this.battle.fade, banner: this.battle.banner,
       } : null,
       fade: Math.max(this.battle ? this.battle.fade : 0, this.fadeIn || 0),
+      ending: (this.battle && this.battle.state === 'ending' && this.endingSnap)
+        ? { kind: this.battle.endKind, img: this.endingSnap, floor: this.floorNum, score: this.score, gain: this.battle.gain || 0, t: this.battle.endT } : null,
     };
   }
 }
