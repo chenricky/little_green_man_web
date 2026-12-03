@@ -6,6 +6,8 @@
 const D3 = {
   depth: 160,          // platform depth (z from -80 .. +80)
   fov: 36,
+  portraitViewW: 560,  // world units visible across a portrait phone screen (slightly zoomed in)
+  portraitCenterY: 320,
 };
 
 const col = (c, a) => new THREE.Color(Array.isArray(c) ? `rgb(${c[0]},${c[1]},${c[2]})` : c);
@@ -13,12 +15,12 @@ const col = (c, a) => new THREE.Color(Array.isArray(c) ? `rgb(${c[0]},${c[1]},${
 Object.assign(Game.prototype, {
 
   /* ---------------- Setup ---------------- */
-  init3D(glCanvas, dpr) {
+  init3D(glCanvas, pxW, pxH, portrait) {
     const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     // Desktop renders through a post chain (MSAA render target), so the canvas itself needs no antialiasing.
-    const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: coarse && dpr < 2, alpha: false, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: coarse, alpha: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(1);
-    renderer.setSize(W * dpr, H * dpr, false);
+    renderer.setSize(pxW, pxH, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;        // terrain is static: only re-render shadows when the level changes
     renderer.shadowMap.needsUpdate = true;
@@ -26,7 +28,7 @@ Object.assign(Game.prototype, {
     // Phones skip the post chain: plain linear output keeps colours clear (ACES would grey them out)
     renderer.toneMapping = THREE.NoToneMapping;
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(D3.fov, W / H, 10, 4000);
+    const camera = new THREE.PerspectiveCamera(D3.fov, pxW / pxH, 10, 4000);
 
     const hemi = new THREE.HemisphereLight(0xeaf4ff, 0xd9c2a2, 1.0);
     scene.add(hemi);
@@ -42,7 +44,7 @@ Object.assign(Game.prototype, {
     scene.add(sun, sun.target);
 
     this.t3 = {
-      renderer, scene, camera, sun, hemi, dpr,
+      renderer, scene, camera, sun, hemi, portrait: !!portrait,
       worlds: new Map(),          // world -> group
       actors: new Map(),          // entity -> blob
       scenery: new THREE.Group(),
@@ -60,7 +62,7 @@ Object.assign(Game.prototype, {
     this.t3.skyTex = new THREE.CanvasTexture(skyCv);
     this.t3.skyTex.colorSpace = THREE.SRGBColorSpace;
     scene.background = this.t3.skyTex;
-    if (!coarse) this.t3.post = FX3.createPost(renderer, W * dpr, H * dpr);
+    if (!coarse) this.t3.post = FX3.createPost(renderer, pxW, pxH);
     scene.add(this.t3.scenery);
     this.t3.actorRoot = new THREE.Group();
     scene.add(this.t3.actorRoot);
@@ -68,11 +70,14 @@ Object.assign(Game.prototype, {
     scene.add(this.t3.fxRoot);
   },
 
-  resize3D(dpr) {
-    if (!this.t3) return;
-    this.t3.dpr = dpr;
-    this.t3.renderer.setSize(W * dpr, H * dpr, false);
-    if (this.t3.post) this.t3.post.resize(W * dpr, H * dpr);
+  resize3D(pxW, pxH, portrait) {
+    const T = this.t3;
+    if (!T) return;
+    T.portrait = !!portrait;
+    T.renderer.setSize(pxW, pxH, false);
+    T.camera.aspect = pxW / pxH;
+    T.camera.updateProjectionMatrix();
+    if (T.post) T.post.resize(pxW, pxH);
   },
 
   /* ---------------- Level geometry ---------------- */
@@ -102,6 +107,7 @@ Object.assign(Game.prototype, {
     const topLight = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(252,214,118)') : col(sc.turfTop), roughness: 0.85 });
     const soil = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(208,152,58)') : col('rgb(120,78,44)'), roughness: 0.95 });
     const soilDark = new THREE.MeshStandardMaterial({ color: col('rgb(84,52,28)'), roughness: 1 });
+    const soilStrata = [0.86, 0.72, 0.58].map((f) => new THREE.MeshStandardMaterial({ color: soil.color.clone().multiplyScalar(f), roughness: 1 }));
     const plank = new THREE.MeshStandardMaterial({ color: col('rgb(150,102,56)'), roughness: 0.8 });
 
     const EXT = 700;
@@ -110,7 +116,11 @@ Object.assign(Game.prototype, {
       let x0 = seg.x, x1 = seg.x + seg.width;
       if (x0 <= 0.5) x0 = -EXT;
       if (x1 >= W - 0.5) x1 = W + EXT;
-      this.box(g, x0, x1, -60, WC.groundY - 9, soil);
+      // Layered earth strata far below the floor: tall portrait screens show a lot of ground under the play field
+      this.box(g, x0, x1, -1100, -420, soilStrata[2]);
+      this.box(g, x0, x1, -420, -240, soilStrata[1]);
+      this.box(g, x0, x1, -240, -90, soilStrata[0]);
+      this.box(g, x0, x1, -90, WC.groundY - 9, soil);
       this.box(g, x0, x1, WC.groundY - 9, WC.groundY, top);
       // lighter grass lip toward the camera
       this.box(g, x0, x1, WC.groundY - 9, WC.groundY + 0.5, topLight, D3.depth / 2 - 18, D3.depth / 2);
@@ -118,7 +128,7 @@ Object.assign(Game.prototype, {
 
     // Pits: liner + hot/cold liquid
     for (const pit of L.pits) {
-      this.box(g, pit.x, pit.x + pit.width, -60, 6, soilDark, -D3.depth / 2, D3.depth / 2, false);
+      this.box(g, pit.x, pit.x + pit.width, -1100, 6, soilDark, -D3.depth / 2, D3.depth / 2, false);
       // back + front-hidden walls of the chasm so it reads as a hole
       const isWater = pit.kind === 'water';
       const mat = isWater
@@ -1016,7 +1026,7 @@ Object.assign(Game.prototype, {
   },
 
   /* ---------------- Main 3D draw ---------------- */
-  draw3D(ctx, dpr) {
+  draw3D(ctx) {
     const T = this.t3;
     if (!T) return;
     T.frameId = (T.frameId || 0) + 1;
@@ -1077,16 +1087,32 @@ Object.assign(Game.prototype, {
 
     // Camera: modest follow + elevated 3/4 view looking down at the play field
     const px = this.p.x + WC.playerWidth / 2;
-    const tx = this.battle ? W / 2 : W / 2 + (px - W / 2) * 0.55;
-    T.camX += (tx - T.camX) * Math.min(1, 0.06 * 60 * 0.016 * 1.0);
-    const dist = (H / 2) / Math.tan(THREE.MathUtils.degToRad(D3.fov / 2)) * 0.80;
     const cam = T.camera;
     const sh = this.shake > 0.1 ? this.shake : 0;
+    const halfFov = Math.tan(THREE.MathUtils.degToRad(D3.fov / 2));
+    let tx, dist, k, cy;
+    if (T.portrait) {
+      // Portrait phone: a tall screen. Show a 600-unit-wide slice (slightly zoomed in) that follows the player,
+      // with extra sky above and layered earth below the play field.
+      const visW = D3.portraitViewW;
+      tx = clamp(px, visW / 2, W - visW / 2);
+      dist = (visW / cam.aspect / 2) / halfFov;
+      k = dist / 665;
+      cy = D3.portraitCenterY;
+    } else {
+      tx = this.battle ? W / 2 : W / 2 + (px - W / 2) * 0.55;
+      dist = (H / 2) / halfFov * 0.80;
+      k = 1;
+      cy = H / 2;
+    }
+    T.camX += (tx - T.camX) * Math.min(1, 0.06 * 60 * 0.016 * 1.0);
     // gentle "breathing" camera drift keeps the scene alive without being distracting
-    const bx = Math.sin(t * 0.37) * 3.2, by = Math.sin(t * 0.55) * 2.0;
-    cam.position.set(T.camX + bx + rand(-sh, sh), H / 2 + 90 + by + rand(-sh, sh), dist + 110);
-    cam.lookAt(T.camX, H / 2 - 25, 0);
+    const bx = Math.sin(t * 0.37) * 3.2 * k, by = Math.sin(t * 0.55) * 2.0 * k;
+    const camZ = dist + 110 * k;
+    cam.position.set(T.camX + bx + rand(-sh, sh), cy + 90 * k + by + rand(-sh, sh), camZ);
+    cam.lookAt(T.camX, cy - 25 * k, 0);
     cam.updateMatrixWorld();
+    if (T.scene.fog) { T.scene.fog.near = camZ + 125; T.scene.fog.far = camZ + 1425; }   // keep the play plane fog-free at any camera distance
 
     // GPU wave uniforms (ocean surface, foam, flag)
     FX3.U.uTime.value = t;
@@ -1096,7 +1122,7 @@ Object.assign(Game.prototype, {
     else { T.renderer.setRenderTarget(null); T.renderer.render(T.scene, cam); }
 
     // 2D overlay: map the z=0 plane onto the canvas so particles/weather/badges line up with the 3D scene
-    const cw = W * dpr, ch = H * dpr;
+    const cw = ctx.canvas.width, ch = ctx.canvas.height;
     const P = (x, y) => {
       const v = new THREE.Vector3(x, y, 0).project(cam);
       return [(v.x + 1) / 2 * cw, (1 - v.y) / 2 * ch];

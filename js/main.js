@@ -11,15 +11,30 @@
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   let dprCap = coarse ? 1.5 : 2;   // phones render fewer pixels so 3D stays smooth
   let dpr = Math.min(dprCap, window.devicePixelRatio || 1);
+  // Phones held upright get a tall stage (filling the screen above the controls); everything else stays 16:9.
+  const stageEl = document.querySelector('.stage');
+  const portraitMQ = window.matchMedia ? window.matchMedia('(orientation: portrait) and (pointer: coarse)') : { matches: false };
+  const view = { portrait: false, pxW: W, pxH: H };
   function resizeCanvas() {
     dpr = Math.min(dprCap, window.devicePixelRatio || 1);
-    canvas.width = W * dpr;
-    canvas.height = H * dpr;
-    if (game.t3) game.resize3D(dpr);
+    view.portrait = portraitMQ.matches;
+    game.portraitView = view.portrait;
+    if (view.portrait) {
+      const r = stageEl.getBoundingClientRect();
+      view.pxW = Math.max(2, Math.round(r.width * dpr));
+      view.pxH = Math.max(2, Math.round(r.height * dpr));
+    } else {
+      view.pxW = Math.round(W * dpr);
+      view.pxH = Math.round(H * dpr);
+    }
+    if (canvas.width !== view.pxW) canvas.width = view.pxW;
+    if (canvas.height !== view.pxH) canvas.height = view.pxH;
+    if (game.t3) game.resize3D(view.pxW, view.pxH, view.portrait);
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
+  if (window.ResizeObserver) new ResizeObserver(() => resizeCanvas()).observe(stageEl);
 
   /* ---------- Prevent Safari Pinch-Zoom & Double-Tap Zoom ---------- */
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
@@ -108,7 +123,7 @@
     if (on && !game.t3) {
       try {
         if (typeof THREE === 'undefined') throw new Error('three.js missing');
-        game.init3D(glCanvas, dpr);
+        game.init3D(glCanvas, view.pxW, view.pxH, view.portrait);
       } catch (err) { console.warn('3D unavailable, using 2D', err); on = false; }
     }
     game.mode3d = on;
@@ -550,9 +565,10 @@
 
     // Render world in Y-UP 960x540 space scaled cleanly by dpr
     if (game.mode3d && game.t3) {
-      game.draw3D(ctx, dpr);
+      game.draw3D(ctx);
     } else {
-      ctx.setTransform(dpr, 0, 0, -dpr, 0, H * dpr);
+      if (view.portrait) game.apply2DPortraitView(ctx, canvas);
+      else { GFX.skyFloorY = -10; ctx.setTransform(dpr, 0, 0, -dpr, 0, H * dpr); }
       game.draw(ctx);
     }
 

@@ -666,3 +666,24 @@ body.touch-controls-visible .touch-controls { display: block; }
   .boss-hud { top: 44px; width: min(46%, 300px); }
   .hearts { top: 44px; font-size: 18px; }
 }
+
+/* ---------- Phones held upright: fill the screen with the game, controls stay below it (never overlapping) ---------- */
+:root { --controls-h: 172px; }
+@media (orientation: portrait) and (pointer: coarse) {
+  .stage-wrap {
+    justify-content: flex-start;
+    gap: 0;
+    padding: 6px 6px calc(var(--controls-h) + env(safe-area-inset-bottom));
+  }
+  .stage {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    min-height: 0;
+    aspect-ratio: auto;
+    border-radius: 12px;
+  }
+  /* touch controls hidden -> give the space back to the game */
+  body:not(.touch-controls-visible) .stage-wrap { padding-bottom: 8px; }
+}

@@ -253,7 +253,7 @@ Object.assign(Game.prototype, {
     this.drawBadges(ctx);
 
     // Metallic roof (the boss arena is open sky: no ceiling)
-    if (!this.battle) {
+    if (!this.battle && !this.portraitView) {
     ctx.fillStyle = 'rgb(43,56,77)';
     ctx.fillRect(-30, WC.topRoofY, W + 60, 24);
     ctx.fillStyle = 'rgb(20,28,46)';
@@ -533,6 +533,28 @@ Object.assign(Game.prototype, {
   },
 
   /* ---------------- Characters ---------------- */
+  /** 2D fallback for tall portrait screens: zoom in a little, follow the player, extend sky above and earth below. */
+  apply2DPortraitView(ctx, canvas) {
+    const cw = canvas.width, ch = canvas.height;
+    const VW = D3.portraitViewW, cy = D3.portraitCenterY, S = cw / VW;
+    const target = clamp(this.p.x + WC.playerWidth / 2 - VW / 2, 0, W - VW);
+    this.cam2dX = this.cam2dX === undefined ? target : this.cam2dX + (target - this.cam2dX) * 0.12;
+    const theme = this.world.skyTheme;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = `rgb(${theme.top.join(',')})`;
+    ctx.fillRect(0, 0, cw, ch);
+    const y0 = ch / 2 + cy * S;                        // canvas row of world y = 0
+    const yd = y0;
+    GFX.skyFloorY = 0;
+    if (yd < ch) {
+      const g = ctx.createLinearGradient(0, yd, 0, ch);
+      g.addColorStop(0, 'rgb(104,66,36)'); g.addColorStop(0.5, 'rgb(76,46,26)'); g.addColorStop(1, 'rgb(44,26,16)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, yd, cw, ch - yd);
+    }
+    ctx.setTransform(S, 0, 0, -S, -this.cam2dX * S, y0);
+  },
+
   /* ---------------- Big boss + axe + battle FX ---------------- */
   bossList() {
     const out = [];

@@ -76,7 +76,8 @@ GFX.drawSky = function (ctx, theme, alpha = 1) {
   g.addColorStop(0.44, rgba(theme.mid, 1));
   g.addColorStop(1, rgba(theme.top, 1));
   ctx.fillStyle = g;
-  ctx.fillRect(-10, -10, W + 20, H + 20);
+  const y0 = GFX.skyFloorY === undefined ? -10 : GFX.skyFloorY;   // portrait view stops the sky at the ground line
+  ctx.fillRect(-10, y0, W + 20, H + 10 - y0);
   ctx.restore();
 };
 
