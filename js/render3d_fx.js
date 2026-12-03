@@ -6,7 +6,17 @@ const FX3 = {};
 
 /* ---------------- Shared caches (geometry is never disposed per actor) ---------------- */
 FX3._geo = {};
-FX3.geo = (key, make) => FX3._geo[key] || (FX3._geo[key] = make());
+FX3.geo = (key, make) => {
+  if (!FX3._geo[key]) {
+    const v = make();
+    if (v && v.isBufferGeometry) v.userData.shared = true;   // shared geometry: used by many meshes, must never be disposed with one of them
+    FX3._geo[key] = v;
+  }
+  return FX3._geo[key];
+};
+
+/** Dispose the geometries under an object, except shared ones (they are still in use by other meshes - e.g. the next floor). */
+FX3.disposeTree = (obj) => obj.traverse((o) => { if (o.geometry && !(o.geometry.userData && o.geometry.userData.shared)) o.geometry.dispose(); });
 
 FX3._mat = {};
 FX3.mat = (key, make) => FX3._mat[key] || (FX3._mat[key] = make());

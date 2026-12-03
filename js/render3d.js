@@ -168,9 +168,9 @@ Object.assign(Game.prototype, {
     for (const q of world.pillars || []) {
       const stoneM = FX3.mat('pillarStone', () => new THREE.MeshStandardMaterial({ color: col('rgb(168,178,200)'), roughness: 0.65 }));
       const capM = FX3.mat('pillarCap', () => new THREE.MeshStandardMaterial({ color: col('rgb(242,196,64)'), roughness: 0.5, emissive: col('rgb(90,60,0)'), emissiveIntensity: 0.35 }));
-      const body = new THREE.Mesh(FX3.geo('unitbox', () => new THREE.BoxGeometry(1, 1, 1)), stoneM);
-      const cap = new THREE.Mesh(FX3.geo('unitbox', () => new THREE.BoxGeometry(1, 1, 1)), capM);
-      const warn = new THREE.Mesh(FX3.geo('warnplane', () => { const gg = new THREE.PlaneGeometry(1, 1); gg.rotateX(-Math.PI / 2); return gg; }),
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), stoneM);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), capM);
+      const warn = new THREE.Mesh((() => { const gg = new THREE.PlaneGeometry(1, 1); gg.rotateX(-Math.PI / 2); return gg; })(),
         new THREE.MeshBasicMaterial({ map: FX3.glowTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0 }));
       body.visible = cap.visible = false;
       warn.position.set(q.x + q.width / 2, WC.groundY + 0.8, 0);
@@ -183,7 +183,7 @@ Object.assign(Game.prototype, {
     // Stones
     for (const s of L.stones) {
       const m = new THREE.Mesh(
-        FX3.geo('pebble', () => {
+        (() => {
           const pg = new THREE.SphereGeometry(1, 16, 12);
           const pp = pg.attributes.position;
           for (let i = 0; i < pp.count; i++) {
@@ -193,7 +193,7 @@ Object.assign(Game.prototype, {
           }
           pg.computeVertexNormals();
           return pg;
-        }),
+        })(),
         new THREE.MeshStandardMaterial({ color: L.isOceanFloor ? col('rgb(110,150,200)') : col('rgb(150,160,184)'), roughness: 0.6 })
       );
       m.scale.set(s.width / 2, s.height / 2 + 2, s.width * 0.55);
@@ -1068,7 +1068,7 @@ Object.assign(Game.prototype, {
     for (const [w, g] of T.worlds) {
       if (!live.includes(w)) {
         T.scene.remove(g);
-        g.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+        FX3.disposeTree(g);   // shared geometry (stone/pillar/shadow planes...) is still used by the new floor: never dispose it
         T.worlds.delete(w);
       }
     }
@@ -1110,7 +1110,7 @@ Object.assign(Game.prototype, {
     if (T.skyKey !== theme) {
       T.skyKey = theme;
       T.scene.remove(T.scenery);
-      T.scenery.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      FX3.disposeTree(T.scenery);
       T.scenery = this.buildSceneryFor(theme);
       T.scene.add(T.scenery);
       T.scene.fog = new THREE.Fog(col(theme.bottom), 900, 2200);
