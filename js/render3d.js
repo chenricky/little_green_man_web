@@ -33,7 +33,7 @@ Object.assign(Game.prototype, {
     const hemi = new THREE.HemisphereLight(0xeaf4ff, 0xd9c2a2, 1.0);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff0d8, 1.4);
-    sun.position.set(W / 2 - 220, 620, 380);
+    sun.position.set(W / 2 - 440, 470, 420);   // low golden-hour sun: long soft shadows
     sun.target.position.set(W / 2, 80, 0);
     sun.castShadow = true;
     sun.shadow.mapSize.set(...(window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? [1024, 1024] : [2048, 2048]));
@@ -105,7 +105,7 @@ Object.assign(Game.prototype, {
     const oc = L.isOceanFloor;
     const top = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(240,194,88)') : col(sc.turfMid), roughness: 0.9 });
     const topLight = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(252,214,118)') : col(sc.turfTop), roughness: 0.85 });
-    const soil = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(208,152,58)') : col('rgb(120,78,44)'), roughness: 0.95 });
+    const soil = new THREE.MeshStandardMaterial({ color: oc ? col('rgb(208,152,58)') : col('rgb(132,88,86)'), roughness: 0.95 });
     const soilDark = new THREE.MeshStandardMaterial({ color: col('rgb(84,52,28)'), roughness: 1 });
     const soilStrata = [0.86, 0.72, 0.58].map((f) => new THREE.MeshStandardMaterial({ color: soil.color.clone().multiplyScalar(f), roughness: 1 }));
     const plank = new THREE.MeshStandardMaterial({ color: col('rgb(150,102,56)'), roughness: 0.8 });
@@ -820,8 +820,13 @@ Object.assign(Game.prototype, {
       // face direction (smoothed) + a bit of 3/4 turn
       const targetYaw = p.onStairs ? 0 : (hanging ? 0.15 * p.facing : p.facing * 0.42);
       T.pYaw = (T.pYaw || 0) + (targetYaw - (T.pYaw || 0)) * 0.22;
-      u.inner.rotation.set(0, T.pYaw, -p.lean * 1.0, 'YXZ');
-      u.inner.position.set(0, 0, 0);
+      const fa = this.flipAngle();
+      u.inner.rotation.set(0, T.pYaw, -p.lean * 1.0 + fa, 'YXZ');
+      if (fa) {
+        // rotate about the body centre instead of the feet
+        const hc = (h / 2) * p.sqY, v = new THREE.Vector3(0, hc, 0).applyQuaternion(u.inner.quaternion);
+        u.inner.position.set(-v.x, hc - v.y, -v.z);
+      } else u.inner.position.set(0, 0, 0);
       if (hanging) { u.inner.position.y = 0; }
       this.fitBlob(a, p.sqX, p.sqY);
       const flashRed = (p.redFlash > 0 && Math.floor(t * 24) % 2 === 0) || (dying && this.lastDeathReason === 'pitFire');
@@ -930,7 +935,7 @@ Object.assign(Game.prototype, {
       const pa = T.actors.get('player');
       if (pa) {
         const g = this.ensureAxe3D(pa);
-        g.visible = !!this.battle && !!p.visible;
+        g.visible = !!this.battle && !!p.visible && !p.flip;
         if (g.visible) {
           const pose = this.axePose(), f = p.axe ? p.axe.dir : p.facing;
           g.position.set(f * 10, WC.playerHeight * 0.52, 7);
@@ -1100,12 +1105,14 @@ Object.assign(Game.prototype, {
       T.scenery = this.buildSceneryFor(theme);
       T.scene.add(T.scenery);
       T.scene.fog = new THREE.Fog(col(theme.bottom), 900, 2200);
+      // Skate-City-style light: warm key light from the sky's horizon colour, cool teal-violet bounce light from below
       const night = theme.stars;
-      T.hemi.intensity = night ? 0.6 : 1.0;
-      T.hemi.color.set(night ? 0x9aa6ff : 0xeaf4ff);
-      T.hemi.groundColor.set(night ? 0x4a4060 : 0xd9c2a2);
-      T.sun.intensity = night ? 0.8 : 1.4;
-      T.sun.color.set(night ? 0xaab8ff : 0xfff0d8);
+      const warm = new THREE.Color(`rgb(${theme.bottom.join(',')})`), mid = new THREE.Color(`rgb(${theme.mid.join(',')})`);
+      T.hemi.intensity = night ? 0.62 : 1.18;
+      T.hemi.color.copy(mid).lerp(new THREE.Color(0xffffff), 0.45);
+      T.hemi.groundColor.set(night ? 0x3c3a70 : 0x6a72a8);
+      T.sun.intensity = night ? 0.85 : 1.5;
+      T.sun.color.copy(warm).lerp(new THREE.Color(0xffd9a0), 0.5);
     }
     // slow cloud shadows gliding across the ground
     if (T.cshadows) T.cshadows.forEach((m, i) => { m.position.x = ((t * (7 + i * 3) + i * 420) % (W + 700)) - 350; m.position.z = (i % 2 ? 26 : -26); m.visible = !world.layout.isOceanFloor; });

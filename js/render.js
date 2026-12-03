@@ -17,8 +17,25 @@ Object.assign(Game.prototype, {
     return { lowBreath, teetering, teeterDir, lowGrip };
   },
 
+  /** Somersault angle for the current jump (0 when not flipping). Forward flip: clockwise when facing right. */
+  flipAngle() {
+    const f = this.p.flip;
+    if (!f || f.t <= 0) return 0;
+    const u = clamp(f.t / f.dur, 0, 1);
+    const e = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+    return -f.dir * Math.PI * 2 * e;
+  },
+
   updatePlayerVisuals(dt) {
     const p = this.p;
+    if (p.flip) {
+      // hanging / stairs / dying cancel it; landing mid-flip finishes it quickly so the pose never looks broken
+      if (p.state === 'hanging' || p.onStairs || this.phase !== 'playing') p.flip = null;
+      else {
+        p.flip.t += dt * (p.grounded ? 4 : 1);
+        if (p.flip.t >= p.flip.dur) p.flip = null;
+      }
+    }
     const fl = this.playerFlags();
     const hanging = p.state === 'hanging';
     const dying = this.phase === 'dying';
@@ -604,7 +621,7 @@ Object.assign(Game.prototype, {
     GFX.skyFloorY = 0;
     if (yd < ch) {
       const g = ctx.createLinearGradient(0, yd, 0, ch);
-      g.addColorStop(0, 'rgb(104,66,36)'); g.addColorStop(0.5, 'rgb(76,46,26)'); g.addColorStop(1, 'rgb(44,26,16)');
+      g.addColorStop(0, 'rgb(160,110,96)'); g.addColorStop(0.5, 'rgb(112,74,78)'); g.addColorStop(1, 'rgb(60,38,56)');
       ctx.fillStyle = g;
       ctx.fillRect(0, yd, cw, ch - yd);
     }
@@ -684,7 +701,7 @@ Object.assign(Game.prototype, {
 
   drawAxe(ctx) {
     const p = this.p;
-    if (!this.battle || !p.visible) return;
+    if (!this.battle || !p.visible || this.flipAngle() !== 0) return;
     const pose = this.axePose();
     const f = p.axe ? p.axe.dir : p.facing;
     const CS = this.charScale;
@@ -857,6 +874,8 @@ Object.assign(Game.prototype, {
       ctx.translate(0, h / 2); ctx.rotate(p.lean); ctx.translate(0, -h / 2);
     } else {
       ctx.rotate(p.lean);
+      const fa = this.flipAngle();
+      if (fa) { ctx.translate(0, h / 2); ctx.rotate(fa); ctx.translate(0, -h / 2); }
     }
     ctx.scale(p.sqX, p.sqY);
 
