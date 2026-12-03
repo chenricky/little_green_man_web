@@ -15,13 +15,21 @@ Object.assign(Game.prototype, {
       if (this.phase === 'playing') {
         q.timer -= dt;
         switch (q.state) {
-          case 'idle':
+          case 'idle': {
             q.h = 0;
-            if (q.timer <= 0) {
-              if (activeCount() >= maxConcurrent || this.hasTrafficInsidePit(q)) q.timer = rand(0.7, 1.4);
-              else { q.state = 'telegraph'; q.timer = PILLAR.telegraph; this.audio.playPillarRumble(); }
+            if (q.cool > 0) q.cool -= dt;
+            const gap = this.pillarGapAhead(q);   // distance from the player to the pillar, only when the pillar is in front of them
+            const start = () => { q.state = 'telegraph'; q.timer = PILLAR.telegraph; this.audio.playPillarRumble(); };
+            if (gap !== null && gap >= PILLAR.triggerMin && gap <= PILLAR.triggerMax && !(q.cool > 0)) {
+              // the player is walking up to it: rise now so they meet it while it grows (jump it, ride it, or hang over it)
+              if (this.hasTrafficInsidePit(q)) q.cool = 0.3; else start();
+            } else if (q.timer <= 0) {
+              // ambient rise only while it is still ahead of the player (never pops up behind them)
+              if (gap !== null && gap > PILLAR.triggerMax && activeCount() < maxConcurrent && !this.hasTrafficInsidePit(q)) start();
+              else q.timer = rand(1.0, 2.2);
             }
             break;
+          }
           case 'telegraph':
             q.h = 0;
             if (q.timer <= 0) { q.state = 'rising'; this.shake = Math.max(this.shake, 2); }
@@ -45,7 +53,7 @@ Object.assign(Game.prototype, {
           case 'sinking':
             q.h = Math.max(0, q.h - PILLAR.sinkSpeed * dt);
             if (q.h <= 0) {
-              q.h = 0; q.state = 'idle';
+              q.h = 0; q.state = 'idle'; q.cool = PILLAR.rearm;
               const speedUp = Math.min(1.4, Math.max(0, this.floorNum - 1) * 0.18);
               q.timer = rand(Math.max(3.0, 4.6 - speedUp), Math.max(5.0, 8.0 - speedUp));
             }
@@ -65,6 +73,17 @@ Object.assign(Game.prototype, {
         }
       }
     }
+  },
+
+  /** Gap (px) between the player and a pillar that lies in the direction the player is facing; null when it is behind them. */
+  pillarGapAhead(q) {
+    const p = this.p;
+    if (!p.visible || p.onStairs) return null;
+    const pc = p.x + WC.playerWidth / 2, qc = q.x + q.width / 2;
+    const toward = qc >= pc ? 1 : -1;
+    if (p.facing !== toward) return null;
+    const gap = toward > 0 ? q.x - (p.x + WC.playerWidth) : p.x - (q.x + q.width);
+    return gap >= 0 ? gap : null;
   },
 
   crushPlayer() {

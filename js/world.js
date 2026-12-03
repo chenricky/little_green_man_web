@@ -41,7 +41,7 @@ Object.assign(Game.prototype, {
       blades: [],
       hazards: [],
       pillars: (layout.pillars || []).map((q, i) => ({
-        x: q.x, width: q.width, state: 'idle', timer: rand(3.4, 6.5) + i * 1.8, h: 0,
+        x: q.x, width: q.width, state: 'idle', timer: rand(3.4, 6.5) + i * 1.8, h: 0, cool: 0,
         maxH: WC.groundCeilingY - WC.groundY, fxAccum: 0,
       })),
       fish: [],

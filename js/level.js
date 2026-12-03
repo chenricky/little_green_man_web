@@ -99,6 +99,9 @@ const PILLAR = {
   riseSpeed: 46,        // px/s -> ~4.2 s from the floor to the ceiling
   hold: 1.5,            // stays wedged against the ceiling
   sinkSpeed: 110,       // px/s going back down
+  triggerMin: 20,       // starts rising when the player is this close in front of it...
+  triggerMax: 250,      // ...up to this far (about 1.1 s of running): they arrive while it grows
+  rearm: 1.6,           // seconds before the same pillar can rise again
 };
 
 /* Small deterministic PRNG so a floor keeps the same obstacles when the player respawns on it. */
@@ -127,6 +130,11 @@ class FloorLayout {
     L.pillars = [];
     if (isOceanFloor) {
       L.pits = [];
+      // the sea floor has no pits, so pillars are its main obstacle (placed between the fixed ocean stones)
+      const orng = mulberry32((FloorLayout.seed ^ Math.imul(floorNum + 977, 2246822519)) >>> 0);
+      const spots = [340, 594].filter(() => orng() < 0.75);
+      if (!spots.length) spots.push(orng() < 0.5 ? 340 : 594);
+      for (const x of spots) L.pillars.push({ x, width: PILLAR.width });
     } else {
       const rng = mulberry32((FloorLayout.seed ^ Math.imul(floorNum, 2654435761)) >>> 0);
       const kinds = tmpl.pits.map(() => {
@@ -135,7 +143,7 @@ class FloorLayout {
       });
       if (kinds.every((k) => k === 'none')) kinds[Math.floor(rng() * kinds.length)] = ['water', 'fire', 'pillar'][Math.floor(rng() * 3)];
       // make sure most dry floors get at least one pillar (the third obstacle should be seen regularly, even on short portrait levels)
-      if (!kinds.includes('pillar') && rng() < 0.55) {
+      if (!kinds.includes('pillar') && rng() < 0.8) {
         const spare = kinds.map((k, i) => (k === 'none' ? i : -1)).filter((i) => i >= 0);
         kinds[spare.length ? spare[Math.floor(rng() * spare.length)] : Math.floor(rng() * kinds.length)] = 'pillar';
       }

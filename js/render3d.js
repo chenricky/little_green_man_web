@@ -182,19 +182,10 @@ Object.assign(Game.prototype, {
 
     // Stones
     for (const s of L.stones) {
+      // original low-poly rock (faceted dodecahedron), own geometry per stone so a floor change can never dispose it
       const m = new THREE.Mesh(
-        (() => {
-          const pg = new THREE.SphereGeometry(1, 16, 12);
-          const pp = pg.attributes.position;
-          for (let i = 0; i < pp.count; i++) {
-            const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
-            const k = 0.96 + 0.04 * Math.sin(x * 3.1 + 1.3) * Math.cos(y * 2.7 + 0.4) + 0.02 * Math.sin(z * 4.2);   // gentle, so every stone keeps the same rounded proportions
-            pp.setXYZ(i, x * k, y * k * 0.95, z * k);
-          }
-          pg.computeVertexNormals();
-          return pg;
-        })(),
-        new THREE.MeshStandardMaterial({ color: L.isOceanFloor ? col('rgb(110,150,200)') : col('rgb(150,160,184)'), roughness: 0.6 })
+        new THREE.DodecahedronGeometry(1, 0),
+        new THREE.MeshStandardMaterial({ color: L.isOceanFloor ? col('rgb(88,128,182)') : col('rgb(120,134,160)'), roughness: 0.55, flatShading: true })
       );
       m.scale.set(s.width / 2, s.height / 2 + 2, s.width * 0.55);
       m.position.set(s.x + s.width / 2, s.y + s.height / 2 - 2, 0);
