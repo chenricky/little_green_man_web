@@ -601,18 +601,22 @@
     const dt = Math.min(0.05, Math.max(0, (ts - lastTS) / 1000));
     lastTS = ts;
 
-    padKeepAlive();
-    game.update(dt);
-    syncDOM();
-    adaptQuality(ts);
+    try {
+      padKeepAlive();
+      game.update(dt);
+      syncDOM();
+      adaptQuality(ts);
+    } catch (e) { console.error('update error', e); }   // never let one bad frame stop the game loop for good
 
     // Render world in Y-UP 960x540 space scaled cleanly by dpr
-    if (game.mode3d && game.t3) {
-      game.draw3D(ctx);
-    } else {
-      game.apply2DView(ctx, canvas, dpr, view.portrait);
-      game.draw(ctx);
-    }
+    try {
+      if (game.mode3d && game.t3) {
+        game.draw3D(ctx);
+      } else {
+        game.apply2DView(ctx, canvas, dpr, view.portrait);
+        game.draw(ctx);
+      }
+    } catch (e) { console.error('draw error', e); }
     // Ending snapshot: composite the WebGL canvas + the 2D canvas right after drawing (the GL buffer is only valid now)
     if (game.snapReq) {
       game.snapReq = false;

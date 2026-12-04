@@ -406,6 +406,7 @@ Object.assign(Game.prototype, {
       if (Math.random() < dt * 40) this.spawnDust(w.x, WC.groundY + 2, 1, 'rgba(210,175,255,0.8)');
       const pcx = p.x + WC.playerWidth / 2;
       if (Math.abs(pcx - w.x) < 20 && p.y < WC.groundY + 18 && p.invuln <= 0) this.hurtPlayerInBattle(w.x);
+      if (this.waves[i] !== w) break;   // a hit can end the fight and clear the list
       if (w.life <= 0 || w.x < -30 || w.x > W + 30) this.waves.splice(i, 1);
     }
   },
