@@ -1,5 +1,8 @@
 /* Little Green Man (Web) — Web Audio synthesizer: procedural SFX + 74 BPM swung Lo-Fi Chill background music. */
 
+/* Recorded sound effects (CC0/MIT, Kenney starter kits - see public/audio/CREDITS.md). Anything missing or not yet decoded falls back to the synth below. */
+const SAMPLE_NAMES = ['jump_a', 'jump_b', 'jump_c', 'land', 'coin', 'chop', 'fall', 'hurt', 'destroy', 'attack'];
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -54,6 +57,7 @@ export class SoundEngine {
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = 0.9;
     this.sfxBus.connect(this.master);
+    this._loadSamples(ctx);
 
     // BGM bus: gain -> warm low-pass -> (dry + dreamy ping-pong tape echo) -> master
     this.bgmGain = ctx.createGain();
@@ -316,32 +320,58 @@ export class SoundEngine {
     this._noise(dur * 0.8, vol * 0.5, delay, f0 * 5, f1 * 2);
   }
 
+  _loadSamples(ctx) {
+    this.samples = {};
+    for (const n of SAMPLE_NAMES) {
+      fetch(`${import.meta.env.BASE_URL}audio/${n}.wav`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+        .then((buf) => new Promise((res, rej) => ctx.decodeAudioData(buf, res, rej)))
+        .then((b) => { this.samples[n] = b; })
+        .catch(() => { /* keep the synth fallback */ });
+    }
+  }
+
+  /** Plays a recorded effect; returns false (so the caller can use the synth) when it is not available. */
+  _sample(name, vol = 1, rate = 1, pan = 0) {
+    const b = this.samples && this.samples[name];
+    if (!b || !this.ctx || this.muted) return false;
+    const ctx = this.ctx, src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = b; src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
+    g.gain.value = vol;
+    src.connect(g);
+    if (pan && ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = pan; g.connect(pn); pn.connect(this.sfxBus); } else g.connect(this.sfxBus);
+    src.start();
+    return true;
+  }
+
   /* ---------------- Game SFX ---------------- */
   playBlackHoleWarp() { this._tone('sine', 310, 135, 0.26, 0.14, 0, 0, 0.02); this._tone('triangle', 155, 90, 0.28, 0.09, 0, 0, 0.03); }
-  playJump() { this._tone('sine', 270, 510, 0.13, 0.14); }
-  playLand(impact = 1) { this._thud(135, 58, 0.11, Math.min(0.22, Math.max(0.07, 0.14 * impact))); }
+  playJump() { if (this._sample(['jump_a', 'jump_b', 'jump_c'][Math.floor(Math.random() * 3)], 0.7)) return; this._tone('sine', 270, 510, 0.13, 0.14); }
+  playLand(impact = 1) { if (this._sample('land', Math.min(1, Math.max(0.3, 0.55 * impact)))) return; this._thud(135, 58, 0.11, Math.min(0.22, Math.max(0.07, 0.14 * impact))); }
   playCeilingGrab() { this._tone('triangle', 360, 740, 0.14, 0.15, 0, 0, 0.006); this._tone('sine', 880, 1120, 0.09, 0.07, 0.04); }
   playCeilingDrop() { this._tone('triangle', 360, 165, 0.12, 0.12); }
   playCeilingShimmyStep() { this._thud(250, 155, 0.042, 0.055); }
   playGripSlip() { this._tone('triangle', 460, 150, 0.22, 0.15); this._tone('sine', 310, 120, 0.18, 0.10, 0.03); }
   playStairStep() { this._thud(210, 130, 0.045, 0.06); }
   playAxeSwing() { this._noise(0.16, 0.18, 0, 3200, 700); this._tone('triangle', 520, 190, 0.14, 0.08); }
-  playBossHit() { this._thud(210, 70, 0.20, 0.22); this._tone('square', 330, 120, 0.12, 0.08); }
-  playBossRoar() { this._tone('sawtooth', 150, 62, 0.55, 0.12, 0, -0.1); this._tone('square', 96, 48, 0.6, 0.08, 0.04, 0.1); this._noise(0.5, 0.1, 0, 900, 200); }
+  playChop() { if (this._sample('chop', 0.85)) return; this.playBossHit(); }
+  playBossHit() { if (this._sample('hurt', 0.8)) return; this._thud(210, 70, 0.20, 0.22); this._tone('square', 330, 120, 0.12, 0.08); }
+  playBossRoar() { if (this._sample('attack', 0.9, 0.75)) return; this._tone('sawtooth', 150, 62, 0.55, 0.12, 0, -0.1); this._tone('square', 96, 48, 0.6, 0.08, 0.04, 0.1); this._noise(0.5, 0.1, 0, 900, 200); }
   playBossTelegraph() { this._tone('square', 220, 330, 0.12, 0.07); this._tone('square', 220, 330, 0.12, 0.07, 0.16); }
-  playBossDie() { this._thud(150, 40, 0.7, 0.26); this._tone('sawtooth', 220, 40, 0.9, 0.12); this._noise(0.8, 0.14, 0.05, 1600, 120); }
+  playBossDie() { if (this._sample('destroy', 0.95, 0.8)) return; this._thud(150, 40, 0.7, 0.26); this._tone('sawtooth', 220, 40, 0.9, 0.12); this._noise(0.8, 0.14, 0.05, 1600, 120); }
   playPillarRumble() { this._noise(0.9, 0.12, 0, 380, 90); this._tone('sine', 70, 46, 0.9, 0.12); }
   playPillarSlam() { this._thud(120, 38, 0.5, 0.26); this._noise(0.4, 0.14, 0.02, 1400, 200); }
   playFlip() { this._noise(0.2, 0.06, 0.03, 2800, 800); this._tone('sine', 420, 760, 0.16, 0.05, 0.02); }
   playShutter() { this._noise(0.05, 0.16, 0, 6000, 2500); this._tone('square', 1800, 900, 0.05, 0.05, 0.02); this._noise(0.06, 0.12, 0.09, 4000, 1500); }
   playHitWrong() { this._tone('square', 185, 92, 0.20, 0.10); }
-  playPitFall() { this._tone('triangle', 340, 68, 0.40, 0.18); }
+  playPitFall() { if (this._sample('fall', 0.8)) return; this._tone('triangle', 340, 68, 0.40, 0.18); }
   playFloorAdvanceChime() {
     [[440, 0, 0.16], [554.37, 0.09, 0.16], [659.25, 0.18, 0.26]].forEach(([hz, d, dur]) => this._tone('triangle', hz, hz, dur, 0.15, d));
   }
   playFloorSinkRumble() { this._thud(95, 48, 0.45, 0.12); }
   playFloorSettleBoom() { this._thud(120, 42, 0.20, 0.21); this._tone('sine', 392, 523.25, 0.16, 0.11, 0.06); }
   playEatFlowerChime() {
+    this._sample('coin', 0.55);
     this._tone('sine', 520, 840, 0.08, 0.16);
     this._tone('triangle', 659.25, 659.25, 0.16, 0.15, 0.05, -0.15);
     this._tone('triangle', 783.99, 783.99, 0.18, 0.15, 0.11, 0.15);

@@ -80,7 +80,7 @@ export const groveMethods = {
     const t = best;
     t.hp--; t.shake = 0.28; t.dir = dir;
     this.shake = Math.max(this.shake, 2);
-    this.audio.playBossHit();
+    this.audio.playChop();
     this.hitstop = Math.max(this.hitstop || 0, 0.04);
     const hx = t.x - dir * (t.w / 2), hy = WC.groundY + 38;
     const [r, g, b] = TREE_COLORS[t.color];
