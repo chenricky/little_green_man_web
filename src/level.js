@@ -1,11 +1,10 @@
-'use strict';
 /* Little Green Man (Web) — world constants, seasons, sky themes, floor layouts, water wave sim.
    World coordinates are Y-UP (identical to the macOS SpriteKit version): 960 x 540. */
 
-const W = 960;
-const H = 540;
+export const W = 960;
+export const H = 540;
 
-const WC = {
+export const WC = {
   width: 960,
   height: 540,
   groundY: 80,
@@ -56,21 +55,21 @@ const WC = {
 };
 WC.transTotalDur = WC.transSinkDur + WC.transDropDur + WC.transAppearDur;
 
-const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a === undefined ? (c[3] === undefined ? 1 : c[3]) : a})`;
+export const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a === undefined ? (c[3] === undefined ? 1 : c[3]) : a})`;
 
 /* ---------- Seasons ---------- */
-const SEASON_ORDER = ['spring', 'summer', 'fall', 'winter'];
-const SEASONS = {
+export const SEASON_ORDER = ['spring', 'summer', 'fall', 'winter'];
+export const SEASONS = {
   // Dusty, harmonised turf colours: a bright accent on top, muted body below (Skate-City-style limited palette)
   spring: { label: 'Spring', icon: '🌸', color: '#ffb8d6', turfTop: [140, 208, 152], turfMid: [92, 168, 132], turfDeep: [58, 116, 104], hillFar: [150, 126, 168, 0.42], hillNear: [112, 112, 150, 0.46], cap: [112, 190, 138, 0.88] },
   summer: { label: 'Summer', icon: '☀️', color: '#73f28f', turfTop: [168, 212, 118], turfMid: [114, 172, 100], turfDeep: [70, 122, 88], hillFar: [110, 150, 160, 0.40], hillNear: [78, 120, 128, 0.46], cap: [128, 182, 106, 0.88] },
   fall:   { label: 'Fall', icon: '🍁', color: '#fca63d', turfTop: [246, 176, 96], turfMid: [208, 120, 78], turfDeep: [146, 80, 72], hillFar: [186, 104, 120, 0.42], hillNear: [138, 80, 108, 0.48], cap: [226, 138, 84, 0.88] },
   winter: { label: 'Winter', icon: '❄️', color: '#c7ebff', turfTop: [236, 242, 255], turfMid: [192, 206, 238], turfDeep: [142, 160, 208], hillFar: [170, 170, 214, 0.44], hillNear: [138, 140, 196, 0.48], cap: [240, 246, 255, 0.95] },
 };
-const seasonForFloor = (f) => SEASON_ORDER[(Math.max(1, f) - 1) % 4];
+export const seasonForFloor = (f) => SEASON_ORDER[(Math.max(1, f) - 1) % 4];
 
 /* ---------- Sky themes ---------- */
-const SKY_THEMES = [
+export const SKY_THEMES = [
   // golden morning
   { top: [96, 150, 196], mid: [244, 178, 150], bottom: [255, 224, 180], sun: [255, 228, 176], hillFar: [150, 122, 166, 0.46], hillNear: [112, 98, 148, 0.50], stars: false },
   // teal afternoon
@@ -82,10 +81,10 @@ const SKY_THEMES = [
   // night
   { top: [20, 24, 58], mid: [54, 58, 122], bottom: [130, 112, 172], sun: [228, 234, 255], hillFar: [36, 42, 94, 0.60], hillNear: [26, 32, 76, 0.62], stars: true },
 ];
-const skyThemeForFloor = (f) => SKY_THEMES[(Math.max(1, f) - 1) % SKY_THEMES.length];
+export const skyThemeForFloor = (f) => SKY_THEMES[(Math.max(1, f) - 1) % SKY_THEMES.length];
 
 /* ---------- Floor layout ---------- */
-const FLOOR_TEMPLATES = [
+export const FLOOR_TEMPLATES = [
   { pits: [[272, 96, 'water'], [568, 108, 'fire']], stones: [[158, 32, 28], [450, 36, 34], [758, 34, 30]] },
   { pits: [[266, 104, 'fire'], [572, 100, 'water']], stones: [[158, 32, 28], [456, 36, 34], [762, 34, 30]] },
   { pits: [[156, 88, 'water'], [432, 100, 'fire'], [716, 92, 'water']], stones: [[326, 34, 32], [616, 36, 34]] },
@@ -93,7 +92,7 @@ const FLOOR_TEMPLATES = [
 ];
 
 /* Third obstacle: a stone pillar that slowly rises from the floor until it touches the ceiling. */
-const PILLAR = {
+export const PILLAR = {
   width: 40,
   telegraph: 1.0,       // ground cracks / rumble before it starts to rise
   riseSpeed: 46,        // px/s -> ~4.2 s from the floor to the ceiling
@@ -105,10 +104,10 @@ const PILLAR = {
 };
 
 /* Grove (rest) floor: no hazards, just a row of colourful trees the little green man has to chop down to get through. */
-const TREE_COLORS = [[111, 207, 106], [47, 181, 155], [246, 201, 74], [240, 138, 60], [229, 86, 79], [236, 127, 180], [154, 123, 220], [88, 166, 232]];
+export const TREE_COLORS = [[111, 207, 106], [47, 181, 155], [246, 201, 74], [240, 138, 60], [229, 86, 79], [236, 127, 180], [154, 123, 220], [88, 166, 232]];
 
 /* Small deterministic PRNG so a floor keeps the same obstacles when the player respawns on it. */
-function mulberry32(a) {
+export function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -117,7 +116,7 @@ function mulberry32(a) {
   };
 }
 
-class FloorLayout {
+export class FloorLayout {
   static build(floorNum, isOceanFloor = false, isGrove = false) {
     const L = new FloorLayout();
     L.isGrove = !!isGrove;
@@ -218,7 +217,7 @@ class FloorLayout {
 FloorLayout.seed = (Math.random() * 4294967296) >>> 0;   // new obstacle arrangement every time the page loads
 
 /* ---------- 1D spring-column water surface ---------- */
-class WaterWaveSim {
+export class WaterWaveSim {
   constructor(columns) {
     this.count = Math.max(6, columns);
     this.offsets = new Float32Array(this.count);
@@ -257,14 +256,14 @@ class WaterWaveSim {
 }
 
 /* ---------- Small utilities ---------- */
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const rand = (a, b) => a + Math.random() * (b - a);
-const randInt = (a, b) => Math.floor(rand(a, b + 1));
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-const lerp = (a, b, t) => a + (b - a) * t;
-const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
-const easeInCubic = (t) => Math.pow(clamp(t, 0, 1), 3);
-const easeOutBack = (t) => {
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const rand = (a, b) => a + Math.random() * (b - a);
+export const randInt = (a, b) => Math.floor(rand(a, b + 1));
+export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+export const easeInCubic = (t) => Math.pow(clamp(t, 0, 1), 3);
+export const easeOutBack = (t) => {
   const r = clamp(t, 0, 1), c1 = 1.35, c3 = c1 + 1;
   return 1 + c3 * Math.pow(r - 1, 3) + c1 * Math.pow(r - 1, 2);
 };

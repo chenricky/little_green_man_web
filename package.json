@@ -1,0 +1,27 @@
+{
+  "name": "little-green-man",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chenricky/little_green_man_web.git"
+  },
+  "bugs": {
+    "url": "https://github.com/chenricky/little_green_man_web/issues"
+  },
+  "homepage": "https://github.com/chenricky/little_green_man_web#readme",
+  "devDependencies": {
+    "acorn": "^8.19.0",
+    "acorn-walk": "^8.3.5",
+    "vite": "^5.4.21"
+  },
+  "dependencies": {
+    "three": "^0.160.0"
+  },
+  "private": true,
+  "type": "module"
+}

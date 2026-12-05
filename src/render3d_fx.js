@@ -1,8 +1,11 @@
-'use strict';
+import * as THREE from 'three';
+import { W } from './level.js';
+import { col } from './render3d.js';
+
 /* Little Green Man (Web) — 3D helpers: shared geometry/material cache, rounded boxes, mesh batching,
    GPU wave shaders, soft textures and the optional post-processing chain (bloom + tilt-shift + vignette + soft grade). */
 
-const FX3 = {};
+export const FX3 = {};
 
 /* ---------------- Shared caches (geometry is never disposed per actor) ---------------- */
 FX3._geo = {};

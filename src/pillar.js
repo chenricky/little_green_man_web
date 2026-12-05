@@ -1,9 +1,11 @@
-'use strict';
+import { Game } from './game.js';
+import { PILLAR, rand, WC, clamp, W } from './level.js';
+
 /* Little Green Man (Web) — third obstacle: a stone pillar that slowly rises from the floor until it is wedged against the ceiling.
    Ways past it: jump over it while it is still low, ride on top of it and hang from the ceiling, or hang from the ceiling and
    shimmy across before it gets there. A pillar that reaches the ceiling is a wall; anything caught between it and the ceiling is crushed. */
 
-Object.assign(Game.prototype, {
+export const pillarMethods = {
 
   updatePillars(dt) {
     const pills = this.world.pillars;
@@ -135,4 +137,4 @@ Object.assign(Game.prototype, {
       p.vx = 0;
     }
   },
-});
+};

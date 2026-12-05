@@ -1,9 +1,15 @@
-'use strict';
+import * as THREE from 'three';
+import { Game } from './game.js';
+import { W, SEASONS, WC, TREE_COLORS, clamp, easeOutCubic, easeInCubic, SKY_THEMES, easeOutBack, rand, H } from './level.js';
+import { FX3 } from './render3d_fx.js';
+import { BOSS } from './boss.js';
+import { GFX } from './gfx.js';
+
 /* Little Green Man (Web) — true 3D renderer (Three.js). Gameplay stays 2D (x,y); the scene adds depth (z).
    World units: x 0..960, y 0..540 (Y-up, same as the 2D game). Characters walk on the z=0 plane.
    A transparent 2D canvas on top still draws particles / weather / badges through an affine map of the z=0 plane. */
 
-const D3 = {
+export const D3 = {
   depth: 160,          // platform depth (z from -80 .. +80)
   fov: 26,             // narrow lens: spheres (stones) near the screen edges are barely stretched
   portraitViewW: 560,  // world units visible across a portrait phone screen (slightly zoomed in)
@@ -12,9 +18,9 @@ const D3 = {
   battleViewWPortrait: 420, // ...and on a portrait phone
 };
 
-const col = (c, a) => new THREE.Color(Array.isArray(c) ? `rgb(${c[0]},${c[1]},${c[2]})` : c);
+export const col = (c, a) => new THREE.Color(Array.isArray(c) ? `rgb(${c[0]},${c[1]},${c[2]})` : c);
 
-Object.assign(Game.prototype, {
+export const render3dMethods = {
 
   /* ---------------- Setup ---------------- */
   init3D(glCanvas, pxW, pxH, portrait) {
@@ -1230,4 +1236,4 @@ Object.assign(Game.prototype, {
     this.drawBadges(ctx);
     ctx.restore();
   },
-});
+};

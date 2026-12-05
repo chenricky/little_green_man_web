@@ -1,7 +1,12 @@
-'use strict';
+import { Game } from './game.js';
+import { WC, clamp, rand, W, lerp, easeInCubic, easeOutBack, easeOutCubic, rgba, H, TREE_COLORS } from './level.js';
+import { GFX } from './gfx.js';
+import { D3 } from './render3d.js';
+import { BOSS } from './boss.js';
+
 /* Little Green Man (Web) — rendering: world, characters, effects, overlays. Canvas is Y-UP (flipped in main.js). */
 
-Object.assign(Game.prototype, {
+export const renderMethods = {
 
   /* ---------------- Player expressive visuals (springs, blinking, fidgets) ---------------- */
   playerFlags() {
@@ -1245,4 +1250,4 @@ Object.assign(Game.prototype, {
       ctx.restore();
     }
   },
-});
+};

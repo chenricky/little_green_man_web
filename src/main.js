@@ -1,5 +1,12 @@
-'use strict';
+import { SoundEngine } from './audio.js';
+import { Game } from './game.js';
+import { W, H, SEASONS, WC, FloorLayout } from './level.js';
+import * as THREE from 'three';
+
 /* Little Green Man (Web) — direct landscape start, Retina canvas loop, iPhone/iPad multi-touch & keyboard. */
+
+// handy for debugging and automated tests (the page itself never reads these)
+Object.assign(window, { Game, WC, FloorLayout });
 
 (function () {
   const canvas = document.getElementById('game-canvas');

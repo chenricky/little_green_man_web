@@ -1,7 +1,8 @@
-'use strict';
+import { W, H, rgba, SEASONS, WC } from './level.js';
+
 /* Little Green Man (Web) — procedural scenery & character drawing helpers (Y-UP world coords). */
 
-const GFX = {};
+export const GFX = {};
 
 GFX.rr = function (ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);

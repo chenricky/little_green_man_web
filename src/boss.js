@@ -1,8 +1,10 @@
-'use strict';
+import { FloorLayout, W, WC, rand, SKY_THEMES, clamp } from './level.js';
+import { Game } from './game.js';
+
 /* Little Green Man (Web) — Big Boss: random roaming boss (floor 3+), 1-on-1 axe battle arena, return to the same floor.
    Controls in battle: single Space = jump, double Space = axe swing (there is no ceiling, so "hang" is unused). */
 
-const BOSS = {
+export const BOSS = {
   minFloor: 3,          // boss can only appear after the player has advanced above floor 2
   chance: 0.45,         // per eligible floor
   pity: 3,              // ...and guaranteed on the 3rd eligible floor in a row without one
@@ -37,7 +39,7 @@ FloorLayout.buildArena = function (floorNum, season) {
   return L;
 };
 
-Object.assign(Game.prototype, {
+export const bossMethods = {
 
   initBoss() {
     this.roamBoss = null;
@@ -517,4 +519,4 @@ Object.assign(Game.prototype, {
     if (b.endKind === 'win') { b.state = 'won'; b.wt = 0; }
     else this.battleLost();
   },
-});
+};

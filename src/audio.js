@@ -1,7 +1,6 @@
-'use strict';
 /* Little Green Man (Web) — Web Audio synthesizer: procedural SFX + 74 BPM swung Lo-Fi Chill background music. */
 
-class SoundEngine {
+export class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;

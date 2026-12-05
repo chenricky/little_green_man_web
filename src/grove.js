@@ -1,11 +1,13 @@
-'use strict';
+import { Game } from './game.js';
+import { rand, WC, clamp, W, TREE_COLORS } from './level.js';
+
 /* Little Green Man (Web) — the "grove": a quiet rest floor. No pits, pillars, enemies or bosses; just colourful trees standing in the way.
    The little green man automatically carries an axe here. Space (a single press or a double tap) swings it; every tree in the way has to be
    chopped down before he can walk on, and he cannot walk under or through a tree. Nothing to fear, it only takes a little time. */
 
-const GROVE = { hits: 2, reach: 58, fallDur: 1.0, blockUntil: 0.55, swingHitAt: 0.3, chance: 0.2, minFloor: 3 };
+export const GROVE = { hits: 2, reach: 58, fallDur: 1.0, blockUntil: 0.55, swingHitAt: 0.3, chance: 0.2, minFloor: 3 };
 
-Object.assign(Game.prototype, {
+export const groveMethods = {
 
   isGrove() { return !!(this.world && this.world.layout && this.world.layout.isGrove); },
 
@@ -86,4 +88,4 @@ Object.assign(Game.prototype, {
     if (t.hp <= 0) { t.state = 'falling'; t.fall = 0; this.score += 5; this.scoreGoodTimer = 0.4; }
     else this.squash(1.06, 0.94);
   },
-});
+};

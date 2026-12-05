@@ -1,7 +1,15 @@
-'use strict';
+import { WaterWaveSim, FloorLayout, WC, clamp, rand, H, easeOutBack, W, seasonForFloor } from './level.js';
+import { BOSS, bossMethods } from './boss.js';
+import { worldMethods } from './world.js';
+import { groveMethods } from './grove.js';
+import { pillarMethods } from './pillar.js';
+import { companionMethods } from './companions.js';
+import { renderMethods } from './render.js';
+import { render3dMethods } from './render3d.js';
+
 /* Little Green Man (Web) — core game state, input, player physics, floor flow. (Normal mode, Y-up world.) */
 
-class Game {
+export class Game {
   constructor(audio) {
     this.audio = audio;
 
@@ -1034,3 +1042,7 @@ class Game {
     };
   }
 }
+
+
+/* Feature mixins (kept in their own files) */
+Object.assign(Game.prototype, worldMethods, bossMethods, groveMethods, pillarMethods, companionMethods, renderMethods, render3dMethods);

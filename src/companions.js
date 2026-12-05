@@ -1,8 +1,12 @@
-'use strict';
+import { rand, WC, clamp, W, rgba } from './level.js';
+import { Game } from './game.js';
+import { col } from './render3d.js';
+import { GFX } from './gfx.js';
+
 /* Little Green Man (Web) — score-based companions: Mint Sprout (130+), Sky Pixie (175+), Peach Berry (225+),
    evolving: Blossom (280+) and Royal (380+). */
 
-const COMPANION_SLOTS = [
+export const COMPANION_SLOTS = [
   { id: 'mint', flying: false, unlock: 130, w: 18, h: 20, delay: 0.17, landIdx: 1,
     pal: { top: 'rgb(143,247,199)', bot: 'rgb(56,204,158)', stroke: 'rgb(20,107,77)', aura: [128, 255, 209] },
     join: '✿ Mint Buddy Joined!', leave: 'Mint Buddy left...', z: 0 },
@@ -14,7 +18,7 @@ const COMPANION_SLOTS = [
     join: '♥ Peach Buddy Joined!', leave: 'Peach Buddy left...', z: 2 },
 ];
 
-class Companion {
+export class Companion {
   constructor(slot, tier, x, y) {
     this.slot = slot;
     this.tier = tier;
@@ -46,7 +50,7 @@ class Companion {
   }
 }
 
-Object.assign(Game.prototype, {
+export const companionMethods = {
 
   tierForScore(score) {
     if (score >= 380) return 3;
@@ -443,4 +447,4 @@ Object.assign(Game.prototype, {
       }
     }
   },
-});
+};

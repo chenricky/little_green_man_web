@@ -1,7 +1,11 @@
-'use strict';
+import { Game } from './game.js';
+import { W, rand, skyThemeForFloor, WC, SEASONS, rgba, WaterWaveSim, clamp, pick, H, easeOutCubic } from './level.js';
+import { GFX } from './gfx.js';
+import { GROVE } from './grove.js';
+
 /* Little Green Man (Web) — world building, pit hazards (random water/fire eruptions), enemies, particles, weather. */
 
-Object.assign(Game.prototype, {
+export const worldMethods = {
 
   /* ---------------- Scenery (persistent) ---------------- */
   initScenery() {
@@ -736,4 +740,4 @@ Object.assign(Game.prototype, {
       }
     }
   },
-});
+};
