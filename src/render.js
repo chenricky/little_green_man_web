@@ -993,6 +993,9 @@ export const renderMethods = {
     const flashRed = (p.redFlash > 0 && Math.floor(t * 24) % 2 === 0) || (dying && this.lastDeathReason === 'pitFire');
     const flashGood = p.goodFlash > 0 && !flashRed && !dying;
     const C = flashRed ? GFX.COLORS.hurt : (flashGood ? GFX.COLORS.good : GFX.COLORS.green);
+    const lant = this.lantern2dReady();
+    if (lant) this.drawLantern2D(ctx, flashRed, flashGood);
+    else {
 
     // Hands
     const shimmy = (hanging && Math.abs(p.vx) > 5 && p.hangAnchored) ? Math.sin(p.hangWalk) : 0;
@@ -1073,6 +1076,7 @@ export const renderMethods = {
       cheekColor: fl.lowBreath ? 'rgba(255,92,122,0.78)' : 'rgba(255,140,158,0.52)',
       smileY: h - 22.6, smileR: 4.4, stroke: C.stroke,
     });
+    }
 
     // Sweat drop
     if ((fl.lowBreath || fl.teetering || fl.lowGrip) && !dying) {

@@ -143,6 +143,11 @@ Object.assign(window, { Game, WC, FloorLayout });
     document.getElementById('ts-best').textContent = r && (r.bestFloor > 1 || r.bestScore > 100) ? `👑 最高 Best · Floor ${r.bestFloor} · ⭐ ${r.bestScore}` : '';
     if (isTouchDevice) { document.getElementById('ts-start-text').textContent = '▶ 點一下開始'; document.getElementById('ts-start-sub').textContent = 'Tap to start'; }
   }
+  game.loadLantern();
+  const charBtns = [...document.querySelectorAll('.ts-char')];
+  const markChar = () => charBtns.forEach((b) => b.classList.toggle('sel', b.dataset.char === game.character));
+  markChar();
+  charBtns.forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); game.setCharacter(b.dataset.char); markChar(); b.blur(); }));
   function startFromTitle() {
     if (!titleOn || !overlayRotate.classList.contains('hidden')) return false;
     titleOn = false;
@@ -156,7 +161,7 @@ Object.assign(window, { Game, WC, FloorLayout });
   const swallowForTitle = (e) => {
     if (!titleOn) return;
     const t = e.target;
-    if (t && t.closest && (t.closest('.toolbar') || t.closest('#overlay-rotate'))) return;
+    if (t && t.closest && (t.closest('.toolbar') || t.closest('#overlay-rotate') || (e.type !== 'keydown' && t.closest('.ts-chars')))) return;
     if (startFromTitle()) { e.stopImmediatePropagation(); e.preventDefault && e.cancelable && e.preventDefault(); }
   };
   window.addEventListener('pointerdown', swallowForTitle, { capture: true });

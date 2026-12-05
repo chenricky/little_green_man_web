@@ -786,6 +786,7 @@ export const render3dMethods = {
 
   fitBlob(root, sx, sy) {
     const u = root.userData, w = u.w, h = u.h;
+    if (u.lantern) { u.inner.scale.set(sx, sy, sx); return; }
     u.body.scale.set(w / 2 * sx, h / 2 * sy, w * 0.5 * sx);
     u.body.position.y = h / 2 * sy;
     u.belly.scale.set(w / 2 * sx * 0.97, h / 2 * sy * 0.55, w * 0.5 * sx * 0.97);
@@ -798,6 +799,7 @@ export const render3dMethods = {
 
   /** Shared, lively pose: foot steps, swinging arms, airborne tuck/cheer, eye look-at, open mouth, squint. */
   animateBlob(a, st) {
+    if (a.userData.lantern) return this.animateLantern(a, st);
     const u = a.userData, w = u.w, h = u.h, t = this.gameTime;
     const m = st.moving || 0, cyc = st.cycle || 0;
     // body wobble while walking (head sways, body rolls)
@@ -919,6 +921,7 @@ export const render3dMethods = {
 
   setBlobColors(root, C) {
     const u = root.userData;
+    if (u.lantern) { this.tintLantern(root, C === GFX.COLORS.hurt ? 'hurt' : (C === GFX.COLORS.good ? 'good' : '')); return; }
     u.bodyMat.color.set(C.top);
     u.belly.material.color.set(C.bot);
     for (const f of u.feet) f.material.color.set(C.foot);
@@ -936,7 +939,13 @@ export const render3dMethods = {
     // Player
     {
       const w = WC.playerWidth, h = WC.playerHeight;
-      const a = this.getActor('player', () => this.makeBlob({ w, h, top: 'rgb(64,224,115)', bot: 'rgb(23,158,71)', foot: 'rgb(18,128,58)', stroke: 'rgb(15,77,38)' }));
+      const lant = this.lantern3dReady();
+      if (T.pChar !== (lant ? 'lantern' : 'green')) {   // character changed (or finished loading): rebuild the player actor
+        const old = T.actors.get('player');
+        if (old) { T.actorRoot.remove(old); if (old.userData.shadow) { T.actorRoot.remove(old.userData.shadow); old.userData.shadow.material.dispose(); } FX3.disposeTree(old); T.actors.delete('player'); }
+        T.pChar = lant ? 'lantern' : 'green';
+      }
+      const a = this.getActor('player', () => lant ? this.makeLanternActor() : this.makeBlob({ w, h, top: 'rgb(64,224,115)', bot: 'rgb(23,158,71)', foot: 'rgb(18,128,58)', stroke: 'rgb(15,77,38)' }));
       const u = a.userData;
       a.visible = !!p.visible;
       const hanging = p.state === 'hanging';
@@ -987,7 +996,7 @@ export const render3dMethods = {
       this.animateBlob(a, {
         moving: (p.grounded && Math.abs(p.vx) > 1 && !hanging && !p.onStairs) ? 1 : 0, cycle: p.walkCycle,
         air, vy: p.vy, feet, hands, lookX, lookY, blink, happy: p.happyEye > 0,
-        mouthOpen: p.chomp > 0 || dying || (air && Math.abs(p.vy) > 260),
+        mouthOpen: p.chomp > 0 || dying || (air && Math.abs(p.vy) > 260), dizzy: dying, sprout: p.sprout,
       });
       // translucency (invulnerability flicker / fade)
       let alpha = p.alpha;

@@ -7,6 +7,7 @@ import { companionMethods } from './companions.js';
 import { renderMethods } from './render.js';
 import { render3dMethods } from './render3d.js';
 import { critterMethods } from './critters.js';
+import { lanternMethods } from './lantern.js';
 
 /* Little Green Man (Web) — core game state, input, player physics, floor flow. (Normal mode, Y-up world.) */
 
@@ -69,6 +70,8 @@ export class Game {
     this.skyFade = null;
     this.stairPromptT = 0;
     this.initBoss();
+    this.character = 'green';   // 'green' | 'lantern' (selected on the title screen)
+    try { if (localStorage.getItem('lgm.character') === 'lantern') this.character = 'lantern'; } catch (e) { /* ignore */ }
     this.charScale = 1;   // visual character scale; kept at 1 so what you see matches the hitboxes
 
     this.initScenery();
@@ -1048,4 +1051,4 @@ export class Game {
 
 
 /* Feature mixins (kept in their own files) */
-Object.assign(Game.prototype, worldMethods, bossMethods, groveMethods, pillarMethods, companionMethods, critterMethods, renderMethods, render3dMethods);
+Object.assign(Game.prototype, worldMethods, bossMethods, groveMethods, pillarMethods, companionMethods, critterMethods, lanternMethods, renderMethods, render3dMethods);
