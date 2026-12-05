@@ -769,6 +769,7 @@ export class Game {
             this.spawnBubble(p.x + WC.playerWidth / 2 - moveDir * 7, p.y + 4, -moveDir * rand(8, 22), rand(36, 70), rand(1.4, 2.6));
           } else {
             this.spawnDust(p.x + WC.playerWidth / 2 - moveDir * 8, p.y + 1, 2);
+            if (Math.random() < 0.5) this.kickSeason(p.x + WC.playerWidth / 2 - moveDir * 8, p.y + 1, moveDir);
           }
         }
         this.disturbGrass(p.x + WC.playerWidth / 2, 22, moveDir * 2.2);

@@ -318,7 +318,7 @@ export const render3dMethods = {
     if (!F || !list) return;
     const o = new THREE.Object3D();
     list.forEach((f, i) => {
-      const sway = Math.sin(t * 1.7 + f.phase) * 0.09 + (f.bend || 0), H3 = f.h * 1.4;
+      const sway = Math.sin(t * 1.7 + f.phase) * 0.09 + (f.bend || 0) + (this.wind ? this.wind.env * 0.3 : 0), H3 = f.h * 1.4;
       const hx = -Math.sin(sway) * H3, hy = Math.cos(sway) * H3;
       o.position.set(f.x, WC.groundY - 1, f.z); o.rotation.set(0, 0, -sway); o.scale.set(1.3, H3, 1.3); o.updateMatrix(); F.stems.setMatrixAt(i, o.matrix);
       const pr = (2.6 + f.h * 0.1) * 1.7;

@@ -745,7 +745,7 @@ export const renderMethods = {
     const pal = FLOWER_COLORS[L.season === 'winter' ? 'winter' : 'warm'];
     const t = this.gameTime;
     for (const f of L.flowers) {
-      const sway = Math.sin(t * 1.7 + f.phase) * 0.09 + (f.bend || 0);
+      const sway = Math.sin(t * 1.7 + f.phase) * 0.09 + (f.bend || 0) + (this.wind ? this.wind.env * 0.3 : 0);
       const [r, g, b] = pal[f.c % pal.length];
       ctx.save();
       ctx.translate(f.x, WC.groundY - 1);

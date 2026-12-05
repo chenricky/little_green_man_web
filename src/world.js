@@ -273,14 +273,41 @@ export const worldMethods = {
       }
       if (this.weatherAccum > 1) this.weatherAccum = 0;
     }
+    // occasional wind gust: weather streams sideways, grass + flowers lean
+    const wd = this.wind || (this.wind = { timer: rand(8, 14), t: 0, dur: 0, dir: 1, env: 0 });
+    if (wd.dur > 0) {
+      wd.t += dt;
+      if (wd.t >= wd.dur) { wd.dur = 0; wd.env = 0; wd.timer = rand(16, 28); }
+      else wd.env = Math.sin(Math.PI * wd.t / wd.dur) * wd.dir;
+    } else if (!L.isOceanFloor && !this.battle && (wd.timer -= dt) <= 0) { wd.dur = rand(2.4, 3.6); wd.t = 0; wd.dir = Math.random() < 0.5 ? 1 : -1; }
+    if (wd.env) for (const b of this.world.blades) b.vel += wd.env * 20 * dt;
     for (let i = this.weather.length - 1; i >= 0; i--) {
       const w = this.weather[i];
       w.age += dt;
+      if (wd.env) w.x += wd.env * 130 * dt;
+      if (w.kicked && w.vy < 0 && w.y <= WC.groundY + 2) { w.y = WC.groundY + 2; w.vy = 0; w.vx = 0; w.sway = 0; w.spin = 0; w.g = 0; }
+      if (w.g) { w.vy += w.g * dt; w.vx *= 0.985; if (w.vy < -50) w.g = 0; }
       if (w.age >= w.maxAge || w.y < WC.groundY - 4 && w.kind !== 'firefly' && w.y < 70) { this.weather.splice(i, 1); continue; }
       w.y += w.vy * dt;
       w.x += (w.vx + Math.sin(w.age * w.freq + w.phase) * w.sway) * dt;
       w.rot += w.spin * dt;
       if (w.kind === 'firefly') w.vy = Math.sin(w.age * 0.9 + w.phase) * 14;
+    }
+  },
+
+  /** Footsteps kick up a bit of the season: petals, leaves, snow, pollen. */
+  kickSeason(x, y, dir) {
+    const L = this.world.layout;
+    if (L.isOceanFloor || this.battle || this.weather.length > 140) return;
+    for (let i = 0; i < 2; i++) {
+      const w = { kind: L.season, x: x + rand(-6, 6), y: y + rand(2, 8), vx: -dir * rand(10, 50) + rand(-15, 15), vy: rand(50, 110), g: -rand(170, 230), sway: rand(10, 24), freq: rand(2, 4), spin: rand(-6, 6), phase: rand(0, 6.28), rot: rand(0, 6.28), age: 0, maxAge: rand(1.6, 2.6), size: 3, kicked: true };
+      switch (L.season) {
+        case 'spring': w.kind = 'petal'; w.size = rand(2.6, 4); break;
+        case 'summer': w.kind = 'firefly'; w.size = rand(1.4, 2.2); w.g = 0; w.vy = 0; w.vx = rand(-20, 20); w.maxAge = rand(1.8, 2.8); break;
+        case 'fall': w.kind = 'leaf'; w.size = rand(3, 4.6); w.hue = pick(['#e8661f', '#d9482b', '#f0a32b', '#b8431e']); break;
+        case 'winter': w.kind = 'snow'; w.size = rand(1.6, 2.8); break;
+      }
+      this.weather.push(w);
     }
   },
 
