@@ -554,7 +554,7 @@ export const worldMethods = {
       if (r.dead) {
         // flattened by a stomp: stay squashed for a moment, then vanish
         r.deadT += dt;
-        r.sqX = 1.6; r.sqY = 0.2; r.vx = 0; r.waiting = false; r.y = Math.min(r.y, this.groundH(r.x + WC.redWidth / 2));
+        r.sqX = 1.6; r.sqY = 0.2; r.vx = 0; r.waiting = false; r.y = Math.min(r.y, WC.groundY);
         if (r.deadT > 0.42) this.reds.splice(i, 1);
         continue;
       }
@@ -569,11 +569,11 @@ export const worldMethods = {
         if (L.isOceanFloor && prevY >= WC.oceanWaterY && r.y < WC.oceanWaterY) {
           this.oceanWave.splash((r.x + WC.redWidth / 2) / W, -95, 2);
         }
-        if (r.y <= this.groundH(r.x + WC.redWidth / 2)) {
-          r.y = this.groundH(r.x + WC.redWidth / 2); r.vy = 0; r.landed = true; r.rot = 0;
+        if (r.y <= WC.groundY) {
+          r.y = WC.groundY; r.vy = 0; r.landed = true; r.rot = 0;
           r.vx = r.walkDir * WC.redWalkSpeed;
           r.sqX = 1.32; r.sqY = 0.72;
-          this.spawnDust(r.x + WC.redWidth / 2, this.groundH(r.x + WC.redWidth / 2), 8, 'rgba(252,173,173,0.86)');
+          this.spawnDust(r.x + WC.redWidth / 2, WC.groundY, 8, 'rgba(252,173,173,0.86)');
           this.disturbGrass(r.x + WC.redWidth / 2, 34, 5);
         }
       } else {
@@ -587,19 +587,19 @@ export const worldMethods = {
         r.waiting = blockedByPit || blockedByQueue;
         if (r.waiting) {
           if (!wasWaiting) { r.sqX = 1.16; r.sqY = 0.86; }
-          r.y = this.groundH(r.x + WC.redWidth / 2); r.air = false;
+          r.y = WC.groundY; r.air = false;
         } else {
           if (wasWaiting) { r.sqX = 0.88; r.sqY = 1.15; }
           r.x += r.vx * dt;
           const hop = this.pitHopOffset(r.x + WC.redWidth / 2);
-          r.y = this.groundH(r.x + WC.redWidth / 2) + hop;
+          r.y = WC.groundY + hop;
           if (hop > 0.5) { if (!r.air) { r.air = true; r.sqX = 0.84; r.sqY = 1.22; } }
-          else if (r.air) { r.air = false; r.sqX = 1.28; r.sqY = 0.78; this.spawnDust(r.x + WC.redWidth / 2, this.groundH(r.x + WC.redWidth / 2), 6, 'rgba(252,173,173,0.86)'); }
+          else if (r.air) { r.air = false; r.sqX = 1.28; r.sqY = 0.78; this.spawnDust(r.x + WC.redWidth / 2, WC.groundY, 6, 'rgba(252,173,173,0.86)'); }
           if (!r.air) r.walkCycle += dt * 14;
           r.dust += dt;
           if (r.dust >= 0.24 && !r.air) {
             r.dust = 0;
-            this.spawnDust(r.x + WC.redWidth / 2 - r.walkDir * 8, this.groundH(r.x + WC.redWidth / 2) + 1, 1, 'rgba(250,184,184,0.6)');
+            this.spawnDust(r.x + WC.redWidth / 2 - r.walkDir * 8, WC.groundY + 1, 1, 'rgba(250,184,184,0.6)');
           }
           this.disturbGrass(r.x + WC.redWidth / 2, 18, r.walkDir * 1.8);
         }
@@ -620,7 +620,7 @@ export const worldMethods = {
   stompRed(r) {
     const p = this.p;
     r.dead = true; r.deadT = 0; r.landed = true; r.waiting = false; r.air = false;
-    r.y = this.groundH(r.x + WC.redWidth / 2);
+    r.y = WC.groundY;
     this.cleanStreak++;
     const gain = Math.round(10 * this.comboMultiplier);
     this.score += gain;
@@ -632,10 +632,10 @@ export const worldMethods = {
     this.squash(0.78, 1.28);
     this.hitstop = 0.05;
     this.shake = Math.max(this.shake, 3.4);
-    const rx = r.x + WC.redWidth / 2, ry = this.groundH(r.x + WC.redWidth / 2) + 8;
-    this.spawnDust(rx, this.groundH(r.x + WC.redWidth / 2), 14, 'rgba(250,120,120,0.9)');
+    const rx = r.x + WC.redWidth / 2, ry = WC.groundY + 8;
+    this.spawnDust(rx, WC.groundY, 14, 'rgba(250,120,120,0.9)');
     this.spawnSparkles(rx, ry, '#ff6b6b', 14);
-    this.spawnRing(rx, this.groundH(r.x + WC.redWidth / 2) + 4, 'rgba(255,255,255,0.9)', 38);
+    this.spawnRing(rx, WC.groundY + 4, 'rgba(255,255,255,0.9)', 38);
     this.spawnCallout(p.x + WC.playerWidth / 2, p.y + WC.playerHeight + 26, `💥 Squash! +${gain}${this.comboTag()}`, '#ffd23f');
     this.syncCompanions(false);
     for (const c of this.companions) c.triggerHappy(0.7);
@@ -676,11 +676,11 @@ export const worldMethods = {
         f.y += f.vy * dt;
         f.rot += f.dropSpin * dt;
         if (L.isOceanFloor && prevY >= WC.oceanWaterY && f.y < WC.oceanWaterY) this.oceanWave.splash((f.x + 13) / W, -85, 2);
-        if (f.y <= this.groundH(f.x + 13)) {
-          f.y = this.groundH(f.x + 13); f.vy = 0; f.landed = true; f.rot = 0;
+        if (f.y <= WC.groundY) {
+          f.y = WC.groundY; f.vy = 0; f.landed = true; f.rot = 0;
           f.vx = f.walkDir * WC.flowerWalkSpeed;
           f.sqX = 1.30; f.sqY = 0.74;
-          this.spawnDust(f.x + 13, this.groundH(f.x + 13), 8, 'rgba(255,235,115,0.9)');
+          this.spawnDust(f.x + 13, WC.groundY, 8, 'rgba(255,235,115,0.9)');
           this.disturbGrass(f.x + 13, 32, 4.8);
         }
       } else {
@@ -694,14 +694,14 @@ export const worldMethods = {
         f.waiting = blockedByPit || blockedByQueue;
         if (f.waiting) {
           if (!wasWaiting) { f.sqX = 1.18; f.sqY = 0.84; }
-          f.y = this.groundH(f.x + 13); f.air = false;
+          f.y = WC.groundY; f.air = false;
         } else {
           if (wasWaiting) { f.sqX = 0.86; f.sqY = 1.18; }
           f.x += f.vx * dt;
           const hop = this.pitHopOffset(f.x + 13);
-          f.y = this.groundH(f.x + 13) + hop;
+          f.y = WC.groundY + hop;
           if (hop > 0.5) { if (!f.air) { f.air = true; f.sqX = 0.84; f.sqY = 1.22; } }
-          else if (f.air) { f.air = false; f.sqX = 1.26; f.sqY = 0.8; this.spawnDust(f.x + 13, this.groundH(f.x + 13), 6, 'rgba(255,235,115,0.9)'); }
+          else if (f.air) { f.air = false; f.sqX = 1.26; f.sqY = 0.8; this.spawnDust(f.x + 13, WC.groundY, 6, 'rgba(255,235,115,0.9)'); }
           if (!f.air) f.walkCycle += dt * 11.5;
           f.sparkle += dt;
           if (f.sparkle >= 0.22) {
