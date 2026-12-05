@@ -134,6 +134,35 @@ Object.assign(window, { Game, WC, FloorLayout });
   window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
   window.addEventListener('keydown', unlockAudio, { capture: true });
 
+  /* ---------- Title screen: floats over the live scene; first key / tap starts a fresh run ---------- */
+  const elTitle = document.getElementById('overlay-title');
+  let titleOn = !/[?&]notitle\b/.test(location.search);
+  if (!titleOn) elTitle.classList.add('hidden');
+  else {
+    const r = game.records;
+    document.getElementById('ts-best').textContent = r && (r.bestFloor > 1 || r.bestScore > 100) ? `👑 最高 Best · Floor ${r.bestFloor} · ⭐ ${r.bestScore}` : '';
+    if (isTouchDevice) { document.getElementById('ts-start-text').textContent = '▶ 點一下開始'; document.getElementById('ts-start-sub').textContent = 'Tap to start'; }
+  }
+  function startFromTitle() {
+    if (!titleOn || !overlayRotate.classList.contains('hidden')) return false;
+    titleOn = false;
+    unlockAudio();
+    elTitle.classList.add('leaving');
+    setTimeout(() => elTitle.classList.add('hidden'), 480);
+    game.resetLevel();
+    syncDOM();
+    return true;
+  }
+  const swallowForTitle = (e) => {
+    if (!titleOn) return;
+    const t = e.target;
+    if (t && t.closest && (t.closest('.toolbar') || t.closest('#overlay-rotate'))) return;
+    if (startFromTitle()) { e.stopImmediatePropagation(); e.preventDefault && e.cancelable && e.preventDefault(); }
+  };
+  window.addEventListener('pointerdown', swallowForTitle, { capture: true });
+  window.addEventListener('touchstart', swallowForTitle, { capture: true, passive: false });
+  window.addEventListener('keydown', (e) => { if (['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || e.key.startsWith('F')) return; swallowForTitle(e); }, { capture: true });
+
   /* ---------- Toolbar Buttons ---------- */
   const btnLofi = document.getElementById('btn-lofi');
   const btnMute = document.getElementById('btn-mute');
@@ -426,6 +455,7 @@ Object.assign(window, { Game, WC, FloorLayout });
 
   /* ---------- Boss battle HUD (boss HP bar, hearts, banner, screen fade): cheap, runs every frame ---------- */
   const elBossHud = document.getElementById('boss-hud'), elBossFill = document.getElementById('boss-bar-fill');
+  const elFlash = document.getElementById('boss-flash');
   const elHearts = document.getElementById('hearts'), elBanner = document.getElementById('boss-banner'), elFade = document.getElementById('screen-fade');
   let lastBattleKey = '';
   const elEnding = document.getElementById('ending'), elEndImg = document.getElementById('ending-img');
@@ -463,7 +493,11 @@ Object.assign(window, { Game, WC, FloorLayout });
     const key = b ? `${b.state}|${b.hp}|${b.hearts}|${b.banner}` : 'none';
     if (key !== lastBattleKey) {
       lastBattleKey = key;
+      const wasHidden = elBossHud.classList.contains('hidden');
       elBossHud.classList.toggle('hidden', !inFight);
+      if (inFight && wasHidden && b.state === 'fight') { elBossHud.classList.remove('fill-in'); void elBossHud.offsetWidth; elBossHud.classList.add('fill-in'); }
+      stageEl.classList.toggle('cine-on', !!b && b.state === 'in' && b.banner === 1);
+      if (b && b.banner) { elFlash.classList.remove('go'); void elFlash.offsetWidth; elFlash.classList.add('go'); }
       elHearts.classList.toggle('hidden', !b);
       elBanner.classList.toggle('hidden', !(b && b.banner));
       if (b) {

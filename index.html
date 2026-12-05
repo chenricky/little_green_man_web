@@ -71,8 +71,21 @@
           <div class="boss-bar"><span id="boss-bar-fill"></span></div>
         </div>
         <div id="hearts" class="hearts hidden"></div>
-        <div id="boss-banner" class="boss-banner hidden">⚔ BOSS BATTLE ⚔</div>
+        <div id="boss-flash" class="boss-flash"></div>
+        <div id="cine-top" class="cine-bar top"></div>
+        <div id="cine-bot" class="cine-bar bot"></div>
+        <div id="boss-banner" class="boss-banner hidden">⚔ BOSS BATTLE ⚔<small>大魔王 · BIG BOSS</small></div>
         <div id="screen-fade" class="screen-fade"></div>
+
+        <!-- Title screen (floats over the live Floor 1 scene; any key / tap starts) -->
+        <div id="overlay-title" class="title-screen" role="button" tabindex="0" aria-label="Start game">
+          <div class="ts-logo" aria-hidden="false">
+            <span class="ts-w ts-w1">Little</span><span class="ts-w ts-w2">Green</span><span class="ts-w ts-w3">Man</span>
+          </div>
+          <div class="ts-tag">爬樓層 · 砍樹林 · 打敗大魔王<br><small>Climb the floors · Chop the grove · Beat the boss</small></div>
+          <div class="ts-start"><span id="ts-start-text">▶ 點一下 / 按任意鍵開始</span><small id="ts-start-sub">Tap or press any key to start</small></div>
+          <div id="ts-best" class="ts-best"></div>
+        </div>
         <div id="ending" class="ending hidden" aria-live="polite">
           <figure class="ending-photo">
             <img id="ending-img" alt="Boss battle snapshot" />

@@ -740,3 +740,42 @@ body.lite .grade-tone, body.lite .grade-grain { display: none; }   /* dropped au
 @keyframes ending-blink { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
 .modal-credits { margin-top: 10px; font-size: 11px; opacity: 0.55; text-align: center; }
+
+/* ---------- Title screen ---------- */
+.title-screen {
+  position: absolute; inset: 0; z-index: 45; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  padding-top: 7%; gap: 14px; cursor: pointer; text-align: center; color: #fff;
+  background: linear-gradient(180deg, rgba(14,10,40,.62) 0%, rgba(14,10,40,.28) 48%, rgba(14,10,40,0) 70%, rgba(14,10,40,.35) 100%);
+  transition: opacity .45s ease; font-family: "Fredoka", ui-rounded, system-ui, sans-serif;
+}
+.title-screen.leaving { opacity: 0; pointer-events: none; }
+.title-screen.hidden { display: none; }
+.ts-logo { display: flex; gap: .28em; align-items: baseline; font-weight: 700; font-size: clamp(30px, 8.2vw, 88px); line-height: 1; filter: drop-shadow(0 6px 0 rgba(40,20,80,.55)); }
+.ts-w { display: inline-block; opacity: 0; animation: ts-drop .7s cubic-bezier(.2,1.4,.4,1) forwards, ts-bob 3.2s ease-in-out 1.2s infinite; text-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.ts-w1 { color: #f4fbff; --r: -3deg; animation-delay: .1s, 1.2s; }
+.ts-w2 { color: #6bf09a; --r: 2deg; animation-delay: .3s, 1.5s; }
+.ts-w3 { color: #ffe56b; --r: -2deg; animation-delay: .5s, 1.8s; }
+@keyframes ts-drop { from { opacity: 0; transform: translateY(-60px) rotate(calc(var(--r) * 4)) scale(.7); } to { opacity: 1; transform: translateY(0) rotate(var(--r)) scale(1); } }
+@keyframes ts-bob { 0%, 100% { transform: translateY(0) rotate(var(--r)); } 50% { transform: translateY(-6px) rotate(var(--r)); } }
+.ts-tag { font-weight: 600; font-size: clamp(12px, 2.1vw, 22px); text-shadow: 0 2px 0 rgba(0,0,0,.4); opacity: 0; animation: ts-fade .6s ease 1s forwards; }
+.ts-tag small, .ts-start small { display: block; font-weight: 500; font-size: .72em; opacity: .85; margin-top: 3px; }
+.ts-start { margin-top: auto; margin-bottom: 9%; font-weight: 700; font-size: clamp(14px, 2.6vw, 26px); padding: 10px 26px; border-radius: 999px; background: rgba(255,255,255,.16); border: 2px solid rgba(255,255,255,.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); text-shadow: 0 2px 0 rgba(0,0,0,.35); opacity: 0; animation: ts-fade .5s ease 1.5s forwards, ts-pulse 1.6s ease-in-out 2s infinite; }
+.ts-best { position: absolute; bottom: 3%; font-size: clamp(10px, 1.5vw, 14px); font-weight: 600; opacity: .85; text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+@keyframes ts-fade { to { opacity: 1; } }
+@keyframes ts-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@media (orientation: portrait) and (pointer: coarse) { .ts-logo { flex-direction: column; align-items: center; gap: .05em; font-size: clamp(44px, 16vw, 90px); } .title-screen { padding-top: 12%; } }
+
+/* ---------- Boss intro cinematic ---------- */
+.cine-bar { position: absolute; left: 0; right: 0; height: 0; background: #05070f; z-index: 29; pointer-events: none; transition: height .45s ease; }
+.cine-bar.top { top: 0; } .cine-bar.bot { bottom: 0; }
+.cine-on .cine-bar { height: 11%; }
+.boss-flash { position: absolute; inset: 0; z-index: 28; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255,70,70,.0) 30%, rgba(255,40,60,.75) 100%); }
+.boss-flash.go { animation: boss-flash .9s ease-out; }
+@keyframes boss-flash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+.boss-banner { display: flex; flex-direction: column; align-items: center; animation: boss-banner-slam .55s cubic-bezier(.2,1.5,.4,1) !important; }
+.boss-banner small { font-size: .42em; letter-spacing: .35em; color: #ffd0d0; text-shadow: 0 2px 0 #7a1020; margin-top: 6px; animation: ts-fade .5s ease .35s both; }
+@keyframes boss-banner-slam { 0% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; letter-spacing: .3em; } 60% { transform: translate(-50%, -50%) scale(.94); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; letter-spacing: 0; } }
+.boss-hud.fill-in .boss-bar span { animation: bar-fill 1s ease-out; }
+@keyframes bar-fill { from { width: 0; } }
+.title-screen:not(.hidden) ~ .audio-hint { display: none; }
+.cine-on .hearts { opacity: 0; }
