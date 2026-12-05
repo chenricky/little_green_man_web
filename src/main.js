@@ -479,13 +479,11 @@ Object.assign(window, { Game, WC, FloorLayout });
     elFade.style.opacity = f.toFixed(2);
   }
 
-  let lastFloorNum = 0;
   function syncDOM() {
     const h = game.hud;
     if (!h) return;
     syncBattleDOM();
     audio.setBoss(h.battle);
-    if (h.floor !== lastFloorNum) { if (lastFloorNum && h.floor > lastFloorNum) audio.maybeShuffle(); lastFloorNum = h.floor; }
 
     const key = `${h.score}|${h.bestScore}|${h.bestFloor}|${h.floor}|${h.isOcean}|${h.isGrove}|${h.season}|${h.hanging}|${h.combo}|${h.mult}|${h.paused}|${pausedByRotate}|${h.dead}|${h.deathReason}|${h.newBest}|${h.scoreBad}|${h.scoreGood}`;
     if (key === lastHudKey) return;
