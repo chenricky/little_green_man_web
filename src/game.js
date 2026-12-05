@@ -6,6 +6,7 @@ import { pillarMethods } from './pillar.js';
 import { companionMethods } from './companions.js';
 import { renderMethods } from './render.js';
 import { render3dMethods } from './render3d.js';
+import { critterMethods } from './critters.js';
 
 /* Little Green Man (Web) — core game state, input, player physics, floor flow. (Normal mode, Y-up world.) */
 
@@ -547,6 +548,7 @@ export class Game {
     this.updateWeather(dt);
     this.updateWildlife(dt);
     this.updateGrass(dt);
+    this.updateCritters(dt);
     this.updateOceanVisuals(dt);
     this.updateShake(dt);
 
@@ -1045,4 +1047,4 @@ export class Game {
 
 
 /* Feature mixins (kept in their own files) */
-Object.assign(Game.prototype, worldMethods, bossMethods, groveMethods, pillarMethods, companionMethods, renderMethods, render3dMethods);
+Object.assign(Game.prototype, worldMethods, bossMethods, groveMethods, pillarMethods, companionMethods, critterMethods, renderMethods, render3dMethods);

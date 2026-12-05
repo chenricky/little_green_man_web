@@ -318,7 +318,7 @@ export const render3dMethods = {
     if (!F || !list) return;
     const o = new THREE.Object3D();
     list.forEach((f, i) => {
-      const sway = Math.sin(t * 1.7 + f.phase) * 0.09, H3 = f.h * 1.4;
+      const sway = Math.sin(t * 1.7 + f.phase) * 0.09 + (f.bend || 0), H3 = f.h * 1.4;
       const hx = -Math.sin(sway) * H3, hy = Math.cos(sway) * H3;
       o.position.set(f.x, WC.groundY - 1, f.z); o.rotation.set(0, 0, -sway); o.scale.set(1.3, H3, 1.3); o.updateMatrix(); F.stems.setMatrixAt(i, o.matrix);
       const pr = (2.6 + f.h * 0.1) * 1.7;
@@ -326,6 +326,34 @@ export const render3dMethods = {
       o.position.set(f.x + hx, WC.groundY - 1 + hy, f.z + pr * 0.6); o.scale.setScalar(pr * 0.5); o.updateMatrix(); F.ctrs.setMatrixAt(i, o.matrix);
     });
     F.stems.instanceMatrix.needsUpdate = F.heads.instanceMatrix.needsUpdate = F.ctrs.instanceMatrix.needsUpdate = true;
+  },
+
+  /** Butterflies: up to 6 pooled meshes (two flapping wing planes + body), shown only for the current floor. */
+  update3DButterflies(t) {
+    const T = this.t3;
+    if (!T.bfGroup) {
+      T.bfGroup = new THREE.Group(); T.scene.add(T.bfGroup);
+      T.bfMeshes = [];
+      const wingGeo = FX3.geo('bf-wing', () => { const g = new THREE.CircleGeometry(1, 10); g.translate(1, 0, 0); g.scale(1, 1.15, 1); return g; });
+      for (let i = 0; i < 6; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, fog: false });
+        const grp = new THREE.Group(), l = new THREE.Mesh(wingGeo, mat), r = new THREE.Mesh(wingGeo, mat);
+        l.rotation.y = Math.PI; grp.add(l, r); grp.userData = { l, r, mat }; T.bfGroup.add(grp); T.bfMeshes.push(grp);
+      }
+    }
+    const list = this.butterflies || [], tr = this.transition;
+    T.bfMeshes.forEach((g, i) => {
+      const b = list[i];
+      g.visible = !!b && !tr;
+      if (!g.visible) return;
+      const flap = b.perch >= 0 ? 0.35 + 0.25 * Math.sin(t * 2.5 + b.ph) : Math.abs(Math.sin(t * 16 + b.ph));
+      g.userData.mat.color.setRGB(b.col[0] / 255, b.col[1] / 255, b.col[2] / 255);
+      g.position.set(b.x, b.y, b.z);
+      g.rotation.set(0.5, 0, b.vx < -4 ? 0.25 : b.vx > 4 ? -0.25 : 0);
+      const a = 0.25 + flap * 1.1;
+      g.userData.r.rotation.y = a; g.userData.l.rotation.y = Math.PI - a;
+      g.userData.l.scale.setScalar(7); g.userData.r.scale.setScalar(7);
+    });
   },
 
   update3DBlades(world) {
@@ -1239,6 +1267,7 @@ export const render3dMethods = {
       T.motes[i].material.opacity = 0.28 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2.2 + m.ph));
     });
 
+    this.update3DButterflies(t);
     this.update3DWorlds(oyOld, nOy);
     this.updateActors3D(oyOld);
 
