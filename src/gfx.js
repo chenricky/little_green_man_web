@@ -364,6 +364,34 @@ GFX.paintStairs = function (ctx, st) {
   ctx.restore();
 };
 
+/** Rolling hills: grassy mounds that rise out of the flat floor (the flat ground is already painted, hills only add to it). */
+GFX.paintHills = function (ctx, layout) {
+  if (!layout.hills || !layout.hills.length || layout.isOceanFloor) return;
+  const season = layout.season, sc = SEASONS[season], h0 = WC.groundY;
+  const dirt = season === 'winter' ? ['rgb(97,92,107)', 'rgb(122,112,122)'] : ['rgb(128,84,84)', 'rgb(160,110,96)'];
+  for (const k of layout.hills) {
+    const x0 = Math.floor(k.cx - k.r), x1 = Math.ceil(k.cx + k.r);
+    const top = (x) => h0 + layout.heightAt(x);
+    const g = ctx.createLinearGradient(0, h0 + k.h, 0, h0 - 14);
+    g.addColorStop(0, dirt[0]); g.addColorStop(1, dirt[1]);
+    ctx.beginPath(); ctx.moveTo(x0, h0 - 14);
+    for (let x = x0; x <= x1; x += 4) ctx.lineTo(x, top(x));
+    ctx.lineTo(x1, top(x1)); ctx.lineTo(x1, h0 - 14); ctx.closePath();
+    ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath();
+    for (let x = x0; x <= x1; x += 4) (x === x0 ? ctx.moveTo(x, top(x)) : ctx.lineTo(x, top(x)));
+    ctx.lineTo(x1, top(x1));
+    for (let x = x1; x >= x0; x -= 4) ctx.lineTo(x, top(x) - 12);
+    ctx.closePath();
+    const tg = ctx.createLinearGradient(0, h0 + k.h, 0, h0 - 12);
+    tg.addColorStop(0, rgba(sc.turfTop, 1)); tg.addColorStop(0.5, rgba(sc.turfMid, 1)); tg.addColorStop(1, rgba(sc.turfDeep, 1));
+    ctx.fillStyle = tg; ctx.fill();
+    ctx.beginPath();
+    for (let x = x0; x <= x1; x += 4) (x === x0 ? ctx.moveTo(x, top(x) - 1.2) : ctx.lineTo(x, top(x) - 1.2));
+    ctx.strokeStyle = season === 'winter' ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.42)'; ctx.lineWidth = 2.4; ctx.stroke();
+  }
+};
+
 /** Renders the whole static level (ground, stones, pit chasms, second floor, stairs) to an offscreen layer. */
 GFX.renderLevelLayer = function (layout) {
   const layer = GFX.makeLayer(2);
@@ -374,6 +402,7 @@ GFX.renderLevelLayer = function (layout) {
     ctx.fillRect(pit.x, 0, pit.width, WC.groundY);
   }
   for (const seg of layout.groundSegments) GFX.paintGroundSegment(ctx, seg, layout);
+  GFX.paintHills(ctx, layout);
   GFX.paintSecondFloor(ctx, layout);
   GFX.paintStairs(ctx, layout.stairs);
   for (const s of layout.stones) GFX.paintStone(ctx, s, layout.isOceanFloor ? 'summer' : layout.season);
@@ -382,6 +411,7 @@ GFX.renderLevelLayer = function (layout) {
   const solid = GFX.makeLayer(2);
   const sc = solid.ctx;
   for (const seg of layout.groundSegments) GFX.paintGroundSegment(sc, seg, layout);
+  GFX.paintHills(sc, layout);
   GFX.paintSecondFloor(sc, layout);
   GFX.paintStairs(sc, layout.stairs);
   for (const s of layout.stones) GFX.paintStone(sc, s, layout.isOceanFloor ? 'summer' : layout.season);

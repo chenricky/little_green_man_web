@@ -134,6 +134,29 @@ export const render3dMethods = {
       this.box(g, x0, x1, WC.groundY - 9, WC.groundY + 0.5, topLight, D3.depth / 2 - 18, D3.depth / 2);
     }
 
+    // Rolling hills (smooth mounds; a turf cap follows the crest)
+    for (const k of L.hills || []) {
+      const x0 = k.cx - k.r, x1 = k.cx + k.r, y0 = WC.groundY, STEP = 6;
+      const pts = [];
+      for (let x = x0; x <= x1 + 0.01; x += STEP) pts.push([x, L.heightAt(x)]);
+      const body = new THREE.Shape(); body.moveTo(x0, y0 - 1);
+      for (const [x, h] of pts) body.lineTo(x, y0 + h - 9);
+      body.lineTo(x1, y0 - 1); body.closePath();
+      const cap = new THREE.Shape(); cap.moveTo(pts[0][0], y0 + pts[0][1]);
+      for (const [x, h] of pts) cap.lineTo(x, y0 + h);
+      for (let i = pts.length - 1; i >= 0; i--) cap.lineTo(pts[i][0], y0 + pts[i][1] - 9.5);
+      cap.closePath();
+      const D = D3.depth;
+      const mk = (shape, mat, depth, z) => {
+        const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 });
+        geo.translate(0, 0, z);
+        const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+      };
+      mk(body, soil, D, -D / 2);
+      mk(cap, top, D, -D / 2);
+      mk(cap, topLight, 18, D / 2 - 18);   // lighter grass lip toward the camera
+    }
+
     // Pits: liner + hot/cold liquid
     for (const pit of L.pits) {
       this.box(g, pit.x, pit.x + pit.width, -1100, 6, soilDark, -D3.depth / 2, D3.depth / 2, false);
@@ -305,7 +328,7 @@ export const render3dMethods = {
     if (!inst) return;
     const o = new THREE.Object3D();
     world.blades.forEach((b, i) => {
-      o.position.set(b.x, WC.groundY - 1, b.z3);
+      o.position.set(b.x, WC.groundY - 1 + (world.layout.heightAt ? world.layout.heightAt(b.x) : 0), b.z3);
       o.rotation.set(0, 0, -b.angle);
       o.scale.set(1, b.h * 1.2, 1);
       o.updateMatrix();

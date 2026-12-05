@@ -359,6 +359,12 @@ export class Game {
     this.lowBreathHint = false;
   }
 
+  /** World y of the walkable ground surface at x (flat floor level plus any rolling hills). */
+  groundH(x) {
+    const L = this.world && this.world.layout;
+    return WC.groundY + (L && L.heightAt ? L.heightAt(x) : 0);
+  }
+
   shouldMakeOcean(nextFloor) {
     if (nextFloor < 2) return false;
     if (this.oceanFloorsInRow >= 2) return false;
@@ -843,21 +849,27 @@ export class Game {
     }
 
     // Land on solid ground
+    const gyP = this.groundH(p.x + WC.playerWidth / 2);
     if (p.vy <= 0 && !p.grounded) {
-      if (L.isOverSolidGround(p.x, WC.playerWidth) && prevY >= WC.groundY - 8 && p.y <= WC.groundY) {
+      if (L.isOverSolidGround(p.x, WC.playerWidth) && prevY >= gyP - 8 && p.y <= gyP) {
         const impact = Math.abs(p.vy);
-        p.y = WC.groundY; p.vy = 0; p.grounded = true; p.isJumping = false;
+        p.y = gyP; p.vy = 0; p.grounded = true; p.isJumping = false;
         if (!wasGrounded && impact > 120) {
           const ratio = Math.min(1.5, impact / 430);
           const cx = p.x + WC.playerWidth / 2;
-          this.spawnDust(cx, WC.groundY, Math.floor(8 + ratio * 7));
-          this.spawnRing(cx, WC.groundY + 2, 'rgba(242,242,242,0.55)', 20 + ratio * 16);
+          this.spawnDust(cx, gyP, Math.floor(8 + ratio * 7));
+          this.spawnRing(cx, gyP + 2, 'rgba(242,242,242,0.55)', 20 + ratio * 16);
           this.disturbGrass(cx, 42 + ratio * 16, 6.5 * ratio);
           this.squash(1 + 0.25 * ratio, 1 - 0.20 * ratio);
           if (impact > 460) this.shake = Math.max(this.shake, 2.4 * ratio);
           this.audio.playLand(ratio);
         }
       }
+    }
+
+    // gentle slopes: keep the feet on the turf when walking downhill
+    if (wasGrounded && !p.grounded && p.vy <= 0 && p.y > gyP && p.y - gyP < 10 && L.isOverSolidGround(p.x, WC.playerWidth)) {
+      p.y = gyP; p.vy = 0; p.grounded = true; p.isJumping = false;
     }
 
     this.playerVsPillars(prevY);

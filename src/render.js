@@ -330,7 +330,7 @@ export const renderMethods = {
     // Swaying grass / kelp
     for (const b of world.blades) {
       ctx.save();
-      ctx.translate(b.x, WC.groundY - 1);
+      ctx.translate(b.x, WC.groundY - 1 + (world.layout.heightAt ? world.layout.heightAt(b.x) : 0));
       ctx.rotate(-b.angle);
       ctx.fillStyle = b.color;
       ctx.beginPath();

@@ -25,7 +25,7 @@ FloorLayout.buildArena = function (floorNum, season) {
   const L = new FloorLayout();
   L.floorNum = floorNum;
   L.isOdd = true; L.dir = 1;
-  L.isOceanFloor = false; L.isArena = true;
+  L.isOceanFloor = false; L.isArena = true; L.hills = [];
   L.season = season || 'spring';
   L.pits = [];
   L.pillars = [];
@@ -92,10 +92,10 @@ export const bossMethods = {
     b.sqY += (1 - b.sqY) * Math.min(1, dt * 12);
     if (b.state === 'drop') {
       b.vy += WC.gravity * dt; b.y += b.vy * dt;
-      if (b.y <= WC.groundY) {
-        b.y = WC.groundY; b.vy = 0; b.state = 'walk'; b.sqX = 1.35; b.sqY = 0.7;
+      if (b.y <= this.groundH(b.x)) {
+        b.y = this.groundH(b.x); b.vy = 0; b.state = 'walk'; b.sqX = 1.35; b.sqY = 0.7;
         this.shake = Math.max(this.shake, 6); this.audio.playLand(1.6);
-        this.spawnDust(b.x, WC.groundY, 16, 'rgba(190,150,255,0.8)');
+        this.spawnDust(b.x, this.groundH(b.x), 16, 'rgba(190,150,255,0.8)');
       }
     } else {
       // walk across the floor like the little reds do, waiting at erupting pits and hopping over idle ones
@@ -104,9 +104,9 @@ export const bossMethods = {
         b.x += b.walkDir * BOSS.walkSpeed * dt;
         b.walkCycle += dt * 8;
         const hop = this.pitHopOffset(b.x) * 1.15;
-        b.y = WC.groundY + hop;
+        b.y = this.groundH(b.x) + hop;
         b.air = hop > 0.5;
-      } else { b.y = WC.groundY; b.air = false; }
+      } else { b.y = this.groundH(b.x); b.air = false; }
       b.facing = b.walkDir;
       if (b.x < -b.w || b.x > W + b.w) { this.roamBoss = null; return; }
     }

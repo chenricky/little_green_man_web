@@ -202,7 +202,49 @@ export class FloorLayout {
       ? { x: 882, width: 48, bottomY: WC.groundY, topY: WC.secondFloorY }
       : { x: 30, width: 48, bottomY: WC.groundY, topY: WC.secondFloorY };
     L.spawnX = isOdd ? 68 : 892;
+
+    // Rolling terrain: gentle hills in the open stretches (never near pits, pillars, stones, trees, the spawn point or the stairs)
+    L.hills = [];
+    if (!isOceanFloor) {
+      const hrng = mulberry32((FloorLayout.seed ^ Math.imul(floorNum + 31337, 1597334677)) >>> 0);
+      const zones = [];
+      for (const p of L.pits) zones.push([p.x - 30, p.x + p.width + 30]);
+      for (const q of L.pillars) zones.push([q.x - 30, q.x + q.width + 30]);
+      for (const t of L.treeDefs) zones.push([t.x - 36, t.x + 36]);
+      zones.push([L.spawnX - 56, L.spawnX + 56], [L.stairs.x - 50, L.stairs.x + L.stairs.width + 50]);
+      zones.sort((a, b) => a[0] - b[0]);
+      let cursor = 8;
+      const gaps = [];
+      for (const [z0, z1] of zones) { if (z0 - cursor >= 84) gaps.push([cursor, z0]); cursor = Math.max(cursor, z1); }
+      if (W - 8 - cursor >= 84) gaps.push([cursor, W - 8]);
+      for (const [g0, g1] of gaps) {
+        const n = g1 - g0 >= 300 ? 2 : 1, part = (g1 - g0) / n;
+        for (let i = 0; i < n; i++) {
+          if (hrng() < 0.1) continue;
+          const r = Math.min(part / 2 - 3, 56 + hrng() * 40);
+          if (r < 36) continue;
+          const cx = g0 + part * i + part / 2 + (hrng() - 0.5) * Math.max(0, part - 2 * r - 8);
+          L.hills.push({ cx, r, h: Math.round(Math.min(r * 0.4, 15 + hrng() * 17)) });
+        }
+      }
+    }
+    // stones can sit on a hill: lift each one to the crest under it
+    for (const st of L.stones) {
+      let m = 0;
+      for (let x = st.x; x <= st.x + st.width; x += 4) m = Math.max(m, L.heightAt(x));
+      if (m > 0) st.y = WC.groundY + m - 2;
+    }
     return L;
+  }
+
+  /** Extra ground height (above the flat floor level) at world x. */
+  heightAt(x) {
+    let h = 0;
+    for (const k of this.hills) {
+      const dx = Math.abs(x - k.cx);
+      if (dx < k.r) h += k.h * 0.5 * (1 + Math.cos(Math.PI * dx / k.r));
+    }
+    return h;
   }
 
   isOverSolidGround(x, width) {

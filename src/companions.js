@@ -242,19 +242,19 @@ export const companionMethods = {
           c.walkCycle += dt * 13;
           c.lean = Math.sin(c.walkCycle) * 0.08;
         } else if (snap) {
-          const airborne = !snap.grounded && (snap.y > WC.groundY + 3 || !L.isOverSolidGround(snap.x, WC.playerWidth));
+          const airborne = !snap.grounded && (snap.y > this.groundH(snap.x + WC.playerWidth / 2) + 3 || !L.isOverSolidGround(snap.x, WC.playerWidth));
           let tx, ty;
           if (airborne) { tx = snap.x + WC.playerWidth / 2; ty = snap.y; }
-          else { tx = this.safeRestX(c.slot.landIdx, snap.facing); ty = Math.max(WC.groundY, snap.y) + (snap.y <= WC.groundY + 3 ? this.pitHopOffset(c.x) : 0); }
+          else { tx = this.safeRestX(c.slot.landIdx, snap.facing); const onGround = snap.y <= this.groundH(snap.x + WC.playerWidth / 2) + 3; ty = (onGround ? this.groundH(tx) : Math.max(WC.groundY, snap.y)) + (onGround ? this.pitHopOffset(c.x) : 0); }
           c.x += (tx - c.x) * Math.min(1, dt * (airborne ? 18 : 11.5));
           c.y += (ty - c.y) * Math.min(1, dt * (airborne ? 20 : 14));
-          if (!c.wasGrounded && tGrounded && c.y <= WC.groundY + 4) { c.sqX = 1.24; c.sqY = 0.78; }
+          if (!c.wasGrounded && tGrounded && c.y <= this.groundH(c.x) + 4) { c.sqX = 1.24; c.sqY = 0.78; }
           c.wasGrounded = tGrounded;
         }
 
         c.vx = dt > 0.0001 ? (c.x - prevX) / dt : 0;
         c.vy = dt > 0.0001 ? (c.y - prevY) / dt : 0;
-        c.moving = Math.abs(c.vx) > 14 && !c.isHanging && !c.isOnStairs && c.y <= WC.groundY + 6;
+        c.moving = Math.abs(c.vx) > 14 && !c.isHanging && !c.isOnStairs && c.y <= this.groundH(c.x) + 6;
         if (c.moving) c.walkCycle += dt * 16.5;
         else if (!c.isOnStairs) c.walkCycle = 0;
         if (!c.isHanging && !c.isOnStairs && this.phase !== 'dying') {
