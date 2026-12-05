@@ -1,5 +1,5 @@
 import { Game } from './game.js';
-import { WC, clamp, rand, W, lerp, easeInCubic, easeOutBack, easeOutCubic, rgba, H, TREE_COLORS } from './level.js';
+import { WC, clamp, rand, W, lerp, easeInCubic, easeOutBack, easeOutCubic, rgba, H, TREE_COLORS, FLOWER_COLORS } from './level.js';
 import { GFX } from './gfx.js';
 import { D3 } from './render3d.js';
 import { BOSS } from './boss.js';
@@ -341,6 +341,9 @@ export const renderMethods = {
       ctx.fill();
       ctx.restore();
     }
+
+    // Cosmetic flowers (swaying a little)
+    this.drawGroundFlowers(ctx, world);
 
     // Goal flag at top of the stairs
     const st = L.stairs;
@@ -729,6 +732,32 @@ export const renderMethods = {
     else if (u < 0.52) phi = lerp(1.35, -1.55, easeOutCubic((u - 0.16) / 0.36));
     else phi = lerp(-1.55, 0.2, (u - 0.52) / 0.48);
     return { phi, swing: (u >= 0.16 && u < 0.6) ? 1 : 0, u };
+  },
+
+  drawGroundFlowers(ctx, world) {
+    const L = world.layout;
+    if (!L.flowers || !L.flowers.length) return;
+    const pal = FLOWER_COLORS[L.season === 'winter' ? 'winter' : 'warm'];
+    const t = this.gameTime;
+    for (const f of L.flowers) {
+      const sway = Math.sin(t * 1.7 + f.phase) * 0.09;
+      const [r, g, b] = pal[f.c % pal.length];
+      ctx.save();
+      ctx.translate(f.x, WC.groundY - 1);
+      ctx.rotate(-sway);
+      ctx.strokeStyle = 'rgb(70,150,80)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(1.2, f.h * 0.5, 0, f.h); ctx.stroke();
+      ctx.fillStyle = 'rgb(86,170,92)';
+      ctx.beginPath(); ctx.ellipse(2.8, f.h * 0.35, 3, 1.4, -0.5, 0, 6.3); ctx.fill();
+      const pr = 2.6 + f.h * 0.09;
+      ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.strokeStyle = `rgba(${r * 0.6 | 0},${g * 0.6 | 0},${b * 0.6 | 0},0.55)`; ctx.lineWidth = 0.8;
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2 + 0.3;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * pr * 0.95, f.h + Math.sin(a) * pr * 0.95, pr * 0.72, 0, 6.3); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgb(255,214,90)'; ctx.beginPath(); ctx.arc(0, f.h, pr * 0.55, 0, 6.3); ctx.fill();
+      ctx.restore();
+    }
   },
 
   /** The axe is shown in the boss arena and on the grove rest floor. */

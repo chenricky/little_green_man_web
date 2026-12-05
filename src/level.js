@@ -104,6 +104,11 @@ export const PILLAR = {
 };
 
 /* Grove (rest) floor: no hazards, just a row of colourful trees the little green man has to chop down to get through. */
+/** Colours of the cosmetic ground flowers (soft pastels; icy tones in winter). */
+export const FLOWER_COLORS = {
+  warm: [[255, 214, 102], [255, 150, 170], [255, 255, 255], [190, 160, 255], [255, 176, 110], [130, 210, 255]],
+  winter: [[235, 245, 255], [190, 225, 255], [255, 255, 255], [215, 200, 255], [200, 235, 255], [255, 240, 250]],
+};
 export const TREE_COLORS = [[111, 207, 106], [47, 181, 155], [246, 201, 74], [240, 138, 60], [229, 86, 79], [236, 127, 180], [154, 123, 220], [88, 166, 232]];
 
 /* Small deterministic PRNG so a floor keeps the same obstacles when the player respawns on it. */
@@ -202,6 +207,26 @@ export class FloorLayout {
       ? { x: 882, width: 48, bottomY: WC.groundY, topY: WC.secondFloorY }
       : { x: 30, width: 48, bottomY: WC.groundY, topY: WC.secondFloorY };
     L.spawnX = isOdd ? 68 : 892;
+
+    // Cosmetic flowers dotted over the grass (never in the way: no collision, kept clear of every obstacle)
+    L.flowers = [];
+    if (!isOceanFloor) {
+      const frng = mulberry32((FloorLayout.seed ^ Math.imul(floorNum + 90210, 2246822519)) >>> 0);
+      const keepOut = [];
+      for (const p of L.pits) keepOut.push([p.x - 16, p.x + p.width + 16]);
+      for (const q of L.pillars) keepOut.push([q.x - 24, q.x + q.width + 24]);
+      for (const st of L.stones) keepOut.push([st.x - 14, st.x + st.width + 14]);
+      for (const t of L.treeDefs) keepOut.push([t.x - t.w / 2 - 14, t.x + t.w / 2 + 14]);
+      keepOut.push([L.spawnX - 36, L.spawnX + 36], [L.stairs.x - 30, L.stairs.x + L.stairs.width + 30]);
+      const n = L.isGrove ? 22 : 26;
+      for (let tries = 0; tries < 200 && L.flowers.length < n; tries++) {
+        const x = 14 + frng() * (W - 28);
+        if (keepOut.some(([a, b]) => x > a && x < b)) continue;
+        if (!L.isOverSolidGround(x - 3, 6)) continue;
+        if (L.flowers.some((f) => Math.abs(f.x - x) < 22)) continue;
+        L.flowers.push({ x: Math.round(x), h: 8 + frng() * 7, c: Math.floor(frng() * 6), phase: frng() * 6.28, z: (frng() - 0.5) * 100 });
+      }
+    }
     return L;
   }
 

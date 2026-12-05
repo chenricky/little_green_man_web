@@ -53,7 +53,7 @@ export const worldMethods = {
     };
     const sc = SEASONS[layout.season];
     for (const seg of layout.groundSegments) {
-      const step = layout.isOceanFloor ? 20 : 14;
+      const step = layout.isOceanFloor ? 20 : 10;
       for (let gx = seg.x + 8; gx < seg.x + seg.width - 8; gx += step) {
         const h = layout.isOceanFloor ? 14 + ((Math.floor(gx) * 7) % 16) : 6 + ((Math.floor(gx) * 7) % 6);
         let color;

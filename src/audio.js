@@ -3,9 +3,12 @@
 /* Recorded sound effects (CC0/MIT, Kenney starter kits - see public/audio/CREDITS.md). Anything missing or not yet decoded falls back to the synth below. */
 const SAMPLE_NAMES = ['jump_a', 'jump_b', 'jump_c', 'land', 'coin', 'chop', 'fall', 'hurt', 'destroy', 'attack'];
 
-/* Per-theme background music (Tanner Helland, CC BY 4.0 - see public/music/CREDITS.md). The normal floors keep the generated Lo-Fi;
-   if a track is missing or cannot play, that theme simply keeps the Lo-Fi too. */
-const THEME_TRACKS = { ocean: 'ocean', grove: 'grove', boss: 'boss' };
+/* Background music (Tanner Helland, CC BY 4.0 - see public/music/CREDITS.md). The generated Lo-Fi plays by default; now and then a new
+   floor swaps in one of the soft tracks (or back to the Lo-Fi), cross-faded. The boss fight has its own track. If a track is missing or
+   cannot play, the Lo-Fi simply keeps going. */
+const THEME_TRACKS = { home: 'home', deserve: 'deserve', hidden: 'hidden', boss: 'boss' };
+const FLOOR_POOL = ['lofi', 'home', 'deserve', 'hidden'];
+const SHUFFLE_CHANCE = 0.3;
 const MUSIC_VOL = 0.5;
 
 export class SoundEngine {
@@ -160,8 +163,25 @@ export class SoundEngine {
   }
 
   /* ---------------- Per-theme music (cross-faded) ---------------- */
-  /** theme: 'normal' | 'ocean' | 'grove' | 'boss' */
-  setTheme(theme) {
+  /** The boss fight overrides the floor music; afterwards the floor music resumes. */
+  setBoss(on) {
+    on = !!on;
+    if (this._boss === on) return;
+    this._boss = on;
+    this._pickTheme();
+  }
+
+  /** Called when a new floor starts: sometimes (randomly) change the floor music. */
+  maybeShuffle() {
+    if (Math.random() >= SHUFFLE_CHANCE) return;
+    const cur = this.floorMusic || 'lofi';
+    const options = FLOOR_POOL.filter((n) => n !== cur && (n === 'lofi' || !this._music || !this._music[n] || this._music[n].ok));
+    this.floorMusic = options[Math.floor(Math.random() * options.length)];
+    this._pickTheme();
+  }
+
+  _pickTheme() {
+    const theme = this._boss ? 'boss' : (this.floorMusic || 'lofi');
     if (this.theme === theme) return;
     this.theme = theme;
     this._applyTheme();

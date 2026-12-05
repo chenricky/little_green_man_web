@@ -25,7 +25,7 @@ FloorLayout.buildArena = function (floorNum, season) {
   const L = new FloorLayout();
   L.floorNum = floorNum;
   L.isOdd = true; L.dir = 1;
-  L.isOceanFloor = false; L.isArena = true;
+  L.isOceanFloor = false; L.isArena = true; L.flowers = [];
   L.season = season || 'spring';
   L.pits = [];
   L.pillars = [];

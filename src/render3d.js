@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Game } from './game.js';
-import { W, SEASONS, WC, TREE_COLORS, clamp, easeOutCubic, easeInCubic, SKY_THEMES, easeOutBack, rand, H } from './level.js';
+import { W, SEASONS, WC, TREE_COLORS, clamp, easeOutCubic, easeInCubic, SKY_THEMES, easeOutBack, rand, H, FLOWER_COLORS } from './level.js';
 import { FX3 } from './render3d_fx.js';
 import { BOSS } from './boss.js';
 import { GFX } from './gfx.js';
@@ -297,7 +297,35 @@ export const render3dMethods = {
       world._blades3 = inst;
     }
 
+    // Cosmetic flowers: instanced stems, petals and centres (sway is animated in update3DFlowers)
+    if (L.flowers && L.flowers.length) {
+      const n = L.flowers.length, pal = FLOWER_COLORS[L.season === 'winter' ? 'winter' : 'warm'];
+      const stemG = new THREE.CylinderGeometry(0.7, 0.9, 1, 5); stemG.translate(0, 0.5, 0);
+      const headG = new THREE.IcosahedronGeometry(1, 1);
+      const stems = new THREE.InstancedMesh(stemG, new THREE.MeshStandardMaterial({ color: col('rgb(78,160,88)'), roughness: 0.8 }), n);
+      const heads = new THREE.InstancedMesh(headG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 }), n);
+      const ctrs = new THREE.InstancedMesh(headG, new THREE.MeshStandardMaterial({ color: col('rgb(255,208,80)'), roughness: 0.6 }), n);
+      L.flowers.forEach((f, i) => { const [r, gg, b] = pal[f.c % pal.length]; heads.setColorAt(i, new THREE.Color(`rgb(${r},${gg},${b})`)); });
+      for (const m of [stems, heads, ctrs]) { m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; g.add(m); }
+      world._flowers3 = { stems, heads, ctrs };
+    }
+
     return g;
+  },
+
+  update3DFlowers(world, t) {
+    const F = world._flowers3, list = world.layout.flowers;
+    if (!F || !list) return;
+    const o = new THREE.Object3D();
+    list.forEach((f, i) => {
+      const sway = Math.sin(t * 1.7 + f.phase) * 0.09, H3 = f.h * 1.4;
+      const hx = -Math.sin(sway) * H3, hy = Math.cos(sway) * H3;
+      o.position.set(f.x, WC.groundY - 1, f.z); o.rotation.set(0, 0, -sway); o.scale.set(1.3, H3, 1.3); o.updateMatrix(); F.stems.setMatrixAt(i, o.matrix);
+      const pr = (2.6 + f.h * 0.1) * 1.7;
+      o.position.set(f.x + hx, WC.groundY - 1 + hy, f.z); o.rotation.set(0, 0, 0); o.scale.set(pr, pr * 0.8, pr * 0.8); o.updateMatrix(); F.heads.setMatrixAt(i, o.matrix);
+      o.position.set(f.x + hx, WC.groundY - 1 + hy, f.z + pr * 0.6); o.scale.setScalar(pr * 0.5); o.updateMatrix(); F.ctrs.setMatrixAt(i, o.matrix);
+    });
+    F.stems.instanceMatrix.needsUpdate = F.heads.instanceMatrix.needsUpdate = F.ctrs.instanceMatrix.needsUpdate = true;
   },
 
   update3DBlades(world) {
@@ -1092,6 +1120,7 @@ export const render3dMethods = {
         m.grp.position.x = t.x + ox;
       }
       this.update3DBlades(w);
+      this.update3DFlowers(w, t);
       if (w._ocean3) this.update3DOcean(w, t);
     };
     if (tr && tr.t < WC.transSinkDur + WC.transDropDur) {
