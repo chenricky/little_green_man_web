@@ -194,8 +194,13 @@ export const renderMethods = {
       ctx.restore();
     }
 
+    GFX.drawFarRange(ctx, theme, this.parallaxX * 0.25 + dv.x * 0.6);
     GFX.drawMountains(ctx, theme.hillFar, this.parallaxX * 0.55 + dv.x * 1.2);
+    GFX.drawHaze(ctx, theme, 140, 330, 0.30);
+    GFX.drawTreeline(ctx, theme, this.parallaxX * 0.85 + dv.x * 1.7);
     GFX.drawHills(ctx, theme.hillNear, this.parallaxX * 1.15 + dv.x * 2.2, 150, 28);
+    GFX.drawHaze(ctx, theme, 80, 190, 0.20);
+    GFX.drawLightRays(ctx, theme, t, world.layout.season);
     for (const m of this.motes) {
       ctx.fillStyle = `rgba(255,250,199,${0.28 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2.2 + m.ph))})`;
       GFX.circle(ctx, m.bx + Math.sin(t * m.sp + m.ph) * m.ax, m.by + Math.cos(t * m.sp * 0.8 + m.ph) * m.ay, m.r); ctx.fill();

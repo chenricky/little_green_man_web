@@ -166,6 +166,78 @@ GFX.drawMountains = function (ctx, color, offX) {
   ctx.restore();
 };
 
+/* Colour helpers for the atmospheric layers: everything is derived from the sky theme so the Skate-City palette stays intact. */
+GFX.mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+/** A very faint, hazy mountain range far behind everything else. */
+GFX.drawFarRange = function (ctx, theme, offX) {
+  const c = GFX.mix(theme.hillFar, theme.bottom, 0.62);
+  ctx.save();
+  ctx.translate(offX, 0);
+  ctx.fillStyle = rgba(c, theme.stars ? 0.34 : 0.30);
+  ctx.beginPath();
+  ctx.moveTo(-120, 200);
+  const pts = [[-120, 330], [-20, 392], [90, 344], [210, 410], [330, 352], [450, 398], [575, 340], [700, 404], [820, 356], [940, 400], [1060, 345], [1080, 330]];
+  pts.forEach((p) => ctx.lineTo(p[0], p[1]));
+  ctx.lineTo(1080, 200);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+};
+
+/** A soft row of rounded tree tops between the mountains and the near hills. */
+GFX.drawTreeline = function (ctx, theme, offX) {
+  const c = GFX.mix(theme.hillNear, theme.hillFar, 0.5);
+  ctx.save();
+  ctx.translate(offX, 0);
+  ctx.fillStyle = rgba(c, Math.min(0.62, (c[3] === undefined ? 0.5 : 0.5) + 0.08));
+  ctx.beginPath();
+  ctx.moveTo(-120, 0);
+  for (let x = -120; x <= 1080; x += 6) {
+    const bump = Math.abs(Math.sin(x * 0.052 + 0.7)) ** 0.55 * 15 + Math.abs(Math.sin(x * 0.021 + 2.1)) * 12;
+    ctx.lineTo(x, 168 + bump);
+  }
+  ctx.lineTo(1080, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+};
+
+/** Atmospheric haze: the sky's horizon colour bleeding into the distance (depth without changing the palette). */
+GFX.drawHaze = function (ctx, theme, y0, y1, a) {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, rgba(theme.bottom, 0));
+  g.addColorStop(0.5, rgba(theme.bottom, a));
+  g.addColorStop(1, rgba(theme.bottom, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(-20, Math.min(y0, y1), W + 40, Math.abs(y1 - y0));
+};
+
+/** Soft, slowly breathing light beams fanning out from the sun (or moon). */
+GFX.drawLightRays = function (ctx, theme, t, season) {
+  const sx = 842, sy = 448;
+  const base = (theme.stars ? 0.05 : 0.085) * (season === 'winter' ? 0.8 : 1);
+  const beams = [[-2.62, 0.075], [-2.80, 0.055], [-2.96, 0.085], [-2.45, 0.05], [-3.10, 0.045]];
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  beams.forEach(([ang, half], i) => {
+    const a = ang + Math.sin(t * 0.13 + i * 1.7) * 0.025;
+    const len = 980, k = base * (0.7 + 0.3 * Math.sin(t * 0.35 + i * 2.3));
+    const g = ctx.createLinearGradient(sx, sy, sx + Math.cos(a) * len, sy + Math.sin(a) * len);
+    g.addColorStop(0, rgba(theme.sun, k));
+    g.addColorStop(0.55, rgba(theme.sun, k * 0.45));
+    g.addColorStop(1, rgba(theme.sun, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(a - half) * len, sy + Math.sin(a - half) * len);
+    ctx.lineTo(sx + Math.cos(a + half) * len, sy + Math.sin(a + half) * len);
+    ctx.closePath();
+    ctx.fill();
+  });
+  ctx.restore();
+};
+
 GFX.drawHills = function (ctx, color, offX, baseY, amp) {
   ctx.save();
   ctx.translate(offX, 0);

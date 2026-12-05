@@ -524,16 +524,33 @@ export const render3dMethods = {
     const T = this.t3;
     const grp = new THREE.Group();
     // hills (low poly silhouettes)
-    const hill = (color, z, baseY, amp, seed, width) => {
+    const hill = (color, z, baseY, amp, seed, width, opacity = 0.85) => {
       const pts = [new THREE.Vector2(-width, -200)];
       for (let x = -width; x <= width; x += 40) pts.push(new THREE.Vector2(x, baseY + amp * (0.55 + 0.45 * Math.sin(x * 0.0065 + seed) * Math.cos(x * 0.0021 + seed * 1.7))));
       pts.push(new THREE.Vector2(width, -200));
-      const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), new THREE.MeshBasicMaterial({ color: col(color.slice(0, 3)), transparent: true, opacity: 0.85, fog: false }));
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), new THREE.MeshBasicMaterial({ color: col(color.slice(0, 3)), transparent: true, opacity, fog: false }));
       m.position.set(W / 2, 0, z);
       grp.add(m);
     };
+    const mixc = (a, b, k) => a.slice(0, 3).map((v, i) => Math.round(v + (b[i] - v) * k));
+    // far-away hazy range, then mid hills, then a darker treeline-ish ridge
+    hill(mixc(theme.hillFar, theme.bottom, 0.62), -520, 150, 230, 7.7, 1800, theme.stars ? 0.34 : 0.30);
     hill(theme.hillFar, -420, 120, 210, 1.3, 1500);
+    hill(mixc(theme.hillNear, theme.hillFar, 0.5), -330, 85, 90, 2.9, 1400, 0.6);
     hill(theme.hillNear, -240, 70, 120, 4.1, 1300);
+    // atmospheric haze bands (vertical gradient in the horizon colour)
+    const hazeTex = FX3.geo('tex-haze', () => {
+      const c = document.createElement('canvas'); c.width = 4; c.height = 128;
+      const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 128);
+      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+      const tx = new THREE.CanvasTexture(c); return tx;
+    });
+    [[-380, 200, 260, 0.30], [-210, 120, 170, 0.18]].forEach(([z, y, h, a]) => {
+      const m = new THREE.Mesh(FX3.geo('haze-plane', () => new THREE.PlaneGeometry(3200, 1)), new THREE.MeshBasicMaterial({ map: hazeTex, color: col(theme.bottom), transparent: true, opacity: a, fog: false, depthWrite: false }));
+      m.scale.y = h; m.position.set(W / 2, y, z); m.renderOrder = -1;
+      grp.add(m);
+    });
     // sun / moon
     const sunM = new THREE.Mesh(new THREE.SphereGeometry(36, 24, 16), new THREE.MeshBasicMaterial({ color: col(theme.sun), fog: false }));
     sunM.position.set(W * 0.82, 430, -520);
@@ -541,6 +558,28 @@ export const render3dMethods = {
     const halo = new THREE.Mesh(new THREE.SphereGeometry(70, 24, 16), new THREE.MeshBasicMaterial({ color: col(theme.sun), transparent: true, opacity: 0.18, fog: false, depthWrite: false }));
     halo.position.copy(sunM.position);
     grp.add(halo);
+    // soft light beams fanning out from the sun (additive, breathing)
+    const beamTex = FX3.geo('tex-beam', () => {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+      const g = c.getContext('2d'), gx = g.createLinearGradient(0, 0, 64, 0);
+      gx.addColorStop(0, 'rgba(255,255,255,0)'); gx.addColorStop(0.5, 'rgba(255,255,255,1)'); gx.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gx; g.fillRect(0, 0, 64, 256);
+      g.globalCompositeOperation = 'destination-in';
+      const gy = g.createLinearGradient(0, 0, 0, 256);
+      gy.addColorStop(0, 'rgba(0,0,0,1)'); gy.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gy; g.fillRect(0, 0, 64, 256);
+      return new THREE.CanvasTexture(c);
+    });
+    const winter = this.world && this.world.layout && this.world.layout.season === 'winter';
+    T.beams = [-1.0, -0.78, -0.58, -0.38, -0.18].map((ang, i) => {
+      const m = new THREE.Mesh(FX3.geo('beam-plane', () => { const g = new THREE.PlaneGeometry(1, 1); g.translate(0, -0.5, 0); return g; }),
+        new THREE.MeshBasicMaterial({ map: beamTex, color: col(theme.sun), transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, fog: false, depthWrite: false }));
+      m.scale.set(60 + (i % 3) * 30, 900, 1);
+      m.position.copy(sunM.position); m.position.z += 20;
+      m.rotation.z = ang + 0.0; m.userData.base = (theme.stars ? 0.05 : 0.09) * (winter ? 0.8 : 1); m.userData.ph = i * 1.7;
+      grp.add(m);
+      return m;
+    });
     // stars
     if (theme.stars) {
       const pos = [];
@@ -1191,6 +1230,7 @@ export const render3dMethods = {
     }
     // slow cloud shadows gliding across the ground
     if (T.cshadows) T.cshadows.forEach((m, i) => { m.position.x = ((t * (7 + i * 3) + i * 420) % (W + 700)) - 350; m.position.z = (i % 2 ? 26 : -26); m.visible = !world.layout.isOceanFloor; });
+    if (T.beams) T.beams.forEach((m) => { m.material.opacity = m.userData.base * (0.7 + 0.3 * Math.sin(t * 0.5 + m.userData.ph)); });
     // drifting clouds / motes
     if (T.clouds) this.clouds.forEach((c, i) => T.clouds[i].position.set(c.x + this.parallaxX * 0.3 - 80, c.y + 40, -380 - i * 22));
     if (T.motes) this.motes.forEach((m, i) => {
