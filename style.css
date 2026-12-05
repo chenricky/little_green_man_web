@@ -738,3 +738,5 @@ body.lite .grade-tone, body.lite .grade-grain { display: none; }   /* dropped au
 .ending-save { color: #a7f3d0; text-decoration: none; border: 1px solid rgba(167, 243, 208, 0.6); border-radius: 999px; padding: 5px 12px; }
 .ending-tap { animation: ending-blink 1.4s ease-in-out infinite; }
 @keyframes ending-blink { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+.modal-credits { margin-top: 10px; font-size: 11px; opacity: 0.55; text-align: center; }

@@ -483,6 +483,7 @@ Object.assign(window, { Game, WC, FloorLayout });
     const h = game.hud;
     if (!h) return;
     syncBattleDOM();
+    audio.setTheme(h.battle ? 'boss' : h.isGrove ? 'grove' : h.isOcean ? 'ocean' : 'normal');
 
     const key = `${h.score}|${h.bestScore}|${h.bestFloor}|${h.floor}|${h.isOcean}|${h.isGrove}|${h.season}|${h.hanging}|${h.combo}|${h.mult}|${h.paused}|${pausedByRotate}|${h.dead}|${h.deathReason}|${h.newBest}|${h.scoreBad}|${h.scoreGood}`;
     if (key === lastHudKey) return;

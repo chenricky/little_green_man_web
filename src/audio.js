@@ -3,6 +3,11 @@
 /* Recorded sound effects (CC0/MIT, Kenney starter kits - see public/audio/CREDITS.md). Anything missing or not yet decoded falls back to the synth below. */
 const SAMPLE_NAMES = ['jump_a', 'jump_b', 'jump_c', 'land', 'coin', 'chop', 'fall', 'hurt', 'destroy', 'attack'];
 
+/* Per-theme background music (Tanner Helland, CC BY 4.0 - see public/music/CREDITS.md). The normal floors keep the generated Lo-Fi;
+   if a track is missing or cannot play, that theme simply keeps the Lo-Fi too. */
+const THEME_TRACKS = { ocean: 'ocean', grove: 'grove', boss: 'boss' };
+const MUSIC_VOL = 0.5;
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -116,6 +121,7 @@ export class SoundEngine {
     this.nextStepTime = ctx.currentTime + 0.25;
     this.timer = setInterval(() => this._scheduler(), 40);
     this._applyBgmState();
+    this._applyTheme();
   }
 
   setMuted(m) {
@@ -145,10 +151,60 @@ export class SoundEngine {
     if (this.underwater) cutoff = 340;
     if (this.paused) cutoff = Math.min(cutoff, 800);
     this.bgmLp.frequency.setTargetAtTime(cutoff, t, this.underwater ? 0.16 : 0.1);
-    let g = this.bgmEnabled ? 0.62 : 0;
+    const themed = !!this._themeActive;
+    let g = this.bgmEnabled && !themed ? 0.62 : 0;
     if (this.paused) g *= 0.42;
-    this.bgmGain.gain.setTargetAtTime(g, t, 0.12);
+    this.bgmGain.gain.setTargetAtTime(g, t, themed ? 0.6 : 0.12);
+    this._applyMusicGains();
     this.vinylGain.gain.setTargetAtTime(this.underwater ? 0.012 : 0.05, t, 0.2);
+  }
+
+  /* ---------------- Per-theme music (cross-faded) ---------------- */
+  /** theme: 'normal' | 'ocean' | 'grove' | 'boss' */
+  setTheme(theme) {
+    if (this.theme === theme) return;
+    this.theme = theme;
+    this._applyTheme();
+  }
+
+  _musicFor(name) {
+    this._music = this._music || {};
+    if (this._music[name]) return this._music[name];
+    const el = new Audio(`${import.meta.env.BASE_URL}music/${THEME_TRACKS[name]}.mp3`);
+    el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
+    const m = this._music[name] = { el, gain: null, ok: true };
+    el.addEventListener('error', () => { m.ok = false; if (this.theme === name) { this._themeActive = false; this._applyBgmState(); } });
+    if (this.ctx) {
+      try { const node = this.ctx.createMediaElementSource(el); m.gain = this.ctx.createGain(); m.gain.gain.value = 0; node.connect(m.gain); m.gain.connect(this.master); } catch (e) { m.ok = false; }
+    }
+    return m;
+  }
+
+  _applyMusicGains() {
+    if (!this.ctx || !this._music) return;
+    const t = this.ctx.currentTime;
+    for (const [name, m] of Object.entries(this._music)) {
+      if (!m.gain) continue;
+      const on = this.theme === name && m.ok && this.bgmEnabled;
+      m.gain.gain.setTargetAtTime(on ? MUSIC_VOL * (this.paused ? 0.42 : 1) : 0, t, 0.7);   // ~2 s cross-fade
+      if (!on && !m.stopTimer && !m.el.paused) m.stopTimer = setTimeout(() => { m.stopTimer = null; if (!(this.theme === name && this.bgmEnabled)) m.el.pause(); }, 3500);
+    }
+  }
+
+  _applyTheme() {
+    if (!this.ctx) return;   // re-applied once the audio graph exists
+    const name = this.theme;
+    let active = false;
+    if (name && THEME_TRACKS[name]) {
+      const m = this._musicFor(name);
+      if (m.ok && m.gain) {
+        active = true;
+        if (m.stopTimer) { clearTimeout(m.stopTimer); m.stopTimer = null; }
+        if (m.el.paused) { m.el.currentTime = 0; const pr = m.el.play(); if (pr && pr.catch) pr.catch(() => { m.ok = false; this._themeActive = false; this._applyBgmState(); }); }
+      }
+    }
+    this._themeActive = active;
+    this._applyBgmState();
   }
 
   /* ---------------- Lo-Fi sequencer ---------------- */
@@ -157,7 +213,7 @@ export class SoundEngine {
     if (!ctx || ctx.state !== 'running') return;
     if (this.nextStepTime < ctx.currentTime - 0.5) this.nextStepTime = ctx.currentTime + 0.05;
     while (this.nextStepTime < ctx.currentTime + 0.25) {
-      if (this.bgmEnabled) this._lofiStep(this.stepIndex, this.nextStepTime);
+      if (this.bgmEnabled && !this._themeActive) this._lofiStep(this.stepIndex, this.nextStepTime);
       const baseEighth = 60 / 74 / 2;
       const even = this.stepIndex % 2 === 0;
       this.nextStepTime += even ? baseEighth * 1.14 : baseEighth * 0.86;
