@@ -204,13 +204,6 @@ export const render3dMethods = {
         }
         const stump = new THREE.Mesh(trunk.geometry, trunkM); stump.scale.set(t.w / 2, 11, t.w / 2); stump.visible = false;
         grp.add(trunk, crown, stump);
-        // soft contact shadow so the trunk sits on the ground (stays put when the tree falls)
-        const sd = new THREE.Mesh(
-          FX3.geo('shadowplane', () => { const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2); return pg; }),
-          new THREE.MeshBasicMaterial({ map: FX3.blobShadowTex(), transparent: true, depthWrite: false, fog: false, opacity: dim ? 0.35 : 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-        );
-        sd.position.set(0, 0.8, 0); sd.scale.set(t.w * 3.2, 1, t.w * 2.2); sd.renderOrder = 2;
-        grp.add(sd);
         grp.position.set(t.x, WC.groundY, z);
         grp.scale.setScalar(sc);
         grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
