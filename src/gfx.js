@@ -470,10 +470,49 @@ GFX.renderLevelLayer = function (layout) {
 /* ---------------- Character helpers ---------------- */
 GFX.COLORS = {
   green: { top: 'rgb(64,224,115)', bot: 'rgb(23,158,71)', stroke: 'rgb(15,77,38)', foot: 'rgb(18,128,58)' },
+  dino:  { top: 'rgb(78,168,255)', bot: 'rgb(190,226,255)', stroke: 'rgb(26,52,104)', foot: 'rgb(62,114,178)' },
   hurt:  { top: 'rgb(252,92,92)', bot: 'rgb(199,36,36)', stroke: 'rgb(122,15,15)', foot: 'rgb(170,30,30)' },
   good:  { top: 'rgb(133,250,158)', bot: 'rgb(46,204,102)', stroke: 'rgb(250,209,36)', foot: 'rgb(30,160,80)' },
   red:   { top: 'rgb(250,92,92)', bot: 'rgb(194,33,41)', stroke: 'rgb(122,18,20)', foot: 'rgb(150,25,30)' },
   gold:  { top: 'rgb(255,237,107)', bot: 'rgb(242,168,20)', stroke: 'rgb(166,92,8)', foot: 'rgb(214,140,14)' },
+};
+
+/** Dino extras (2D). Behind the body: tail + back spikes. Front-facing blob, tail swings out to the side it is facing away from. */
+GFX.dinoBack = function (ctx, w, h, facing, t, C) {
+  const f = facing || 1, wag = Math.sin(t * 3.2) * 1.6;
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // tail: tapered curl behind the body
+  ctx.fillStyle = C.top; ctx.strokeStyle = C.stroke; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-f * (w / 2 - 3), 7);
+  ctx.quadraticCurveTo(-f * (w / 2 + 12), 3 + wag * 0.4, -f * (w / 2 + 14), 13 + wag);
+  ctx.quadraticCurveTo(-f * (w / 2 + 8), 9 + wag * 0.6, -f * (w / 2 - 3), 17);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // little tail spikes
+  ctx.fillStyle = 'rgb(54,108,170)'; ctx.lineWidth = 1.3;
+  for (const [x, y, s] of [[w / 2 + 3, 12.5, 2.6], [w / 2 + 9, 11.2, 2.2]]) {
+    ctx.beginPath(); ctx.moveTo(-f * (x - 2), y + wag * 0.3); ctx.lineTo(-f * (x - 0.5), y + s * 1.6 + wag * 0.3); ctx.lineTo(-f * (x + 2), y + wag * 0.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  // back spikes (a row of triangles peeking over the head)
+  ctx.fillStyle = 'rgb(54,108,170)'; ctx.lineWidth = 1.8;
+  for (const [x, s] of [[-8.5, 6.5], [0, 9.5], [8.5, 6.5]]) {
+    ctx.beginPath(); ctx.moveTo(x - 4.6, h - 4); ctx.lineTo(x, h - 1 + s); ctx.lineTo(x + 4.6, h - 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+};
+
+/** Crayon hatching + nostrils over the dino body (drawn after blobBody). */
+GFX.dinoFront = function (ctx, w, h, C) {
+  ctx.save();
+  GFX.rr(ctx, -w / 2, 4, w, h - 4, 8.5); ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 1.0; ctx.lineCap = 'round';
+  for (let i = -w; i < w + h; i += 4.2) { ctx.beginPath(); ctx.moveTo(-w / 2 + i, 4); ctx.lineTo(-w / 2 + i + h * 0.55, h); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(20,50,110,0.14)';
+  for (let i = -w + 2; i < w + h; i += 8.4) { ctx.beginPath(); ctx.moveTo(-w / 2 + i, 6); ctx.lineTo(-w / 2 + i + h * 0.5, h - 6); ctx.stroke(); }
+  ctx.restore();
+  ctx.fillStyle = C.stroke;
+  GFX.circle(ctx, -1.7, h - 19, 0.9); ctx.fill(); GFX.circle(ctx, 1.7, h - 19, 0.9); ctx.fill();
 };
 
 /** Glossy rounded body with its bottom-left at (x0,y0). */

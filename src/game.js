@@ -69,6 +69,7 @@ export class Game {
     this.skyFade = null;
     this.stairPromptT = 0;
     this.initBoss();
+    this.character = 'green';   // 'green' | 'dino'
     this.charScale = 1;   // visual character scale; kept at 1 so what you see matches the hitboxes
 
     this.initScenery();

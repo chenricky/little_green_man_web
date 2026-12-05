@@ -992,7 +992,8 @@ export const renderMethods = {
 
     const flashRed = (p.redFlash > 0 && Math.floor(t * 24) % 2 === 0) || (dying && this.lastDeathReason === 'pitFire');
     const flashGood = p.goodFlash > 0 && !flashRed && !dying;
-    const C = flashRed ? GFX.COLORS.hurt : (flashGood ? GFX.COLORS.good : GFX.COLORS.green);
+    const dino = this.character === 'dino';
+    const C = flashRed ? GFX.COLORS.hurt : (flashGood ? GFX.COLORS.good : (dino ? GFX.COLORS.dino : GFX.COLORS.green));
 
     // Hands
     const shimmy = (hanging && Math.abs(p.vx) > 5 && p.hangAnchored) ? Math.sin(p.hangWalk) : 0;
@@ -1027,7 +1028,11 @@ export const renderMethods = {
     GFX.circle(ctx, fL[0], fL[1], 3.9); ctx.fill(); ctx.stroke();
     GFX.circle(ctx, fR[0], fR[1], 3.9); ctx.fill(); ctx.stroke();
 
+    // Dino: tail + back spikes behind the body
+    if (dino) GFX.dinoBack(ctx, w, h, p.facing, t, C);
+
     // Sprout (behind body top)
+    if (!dino) {
     ctx.save();
     ctx.translate(0, h - 4);
     ctx.rotate(p.sprout);
@@ -1042,9 +1047,11 @@ export const renderMethods = {
       ctx.restore();
     }
     ctx.restore();
+    }
 
     // Body
     GFX.blobBody(ctx, -w / 2, 4, w, h - 4, C, 8.5, 2.4);
+    if (dino) GFX.dinoFront(ctx, w, h, C);
 
     // Face
     const hideNormal = dying;

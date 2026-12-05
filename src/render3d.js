@@ -650,7 +650,7 @@ export const render3dMethods = {
 
   /* ---------------- Characters ---------------- */
   makeBlob(opts) {
-    const { w, h, top, bot, foot, stroke, eyeScale = 1, sprout = true, petals = false, wings = false } = opts;
+    const { w, h, top, bot, foot, stroke, eyeScale = 1, sprout = true, petals = false, wings = false, dino = false } = opts;
     const root = new THREE.Group();
     const inner = new THREE.Group();   // lean/rotate here
     root.add(inner);
@@ -771,7 +771,34 @@ export const render3dMethods = {
       inner.add(hd);
       hands.push(hd);
     }
-    root.userData = { mouth, mouthO, w, h, inner, body, belly, bodyMat, eyes, eyeSides, feet, sprout: sproutG, petals: petalG, wingL, hands, mats, opts, oy: 0 };
+    // dino extras: crayon-hatch texture, back spikes (u.crown) and a swaying tail
+    let tailG = null, crownG = null;
+    if (dino) {
+      const hatch = FX3.geo('tex-crayon', () => {
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
+        g.lineCap = 'round';
+        for (let i = -128; i < 256; i += 7) { g.strokeStyle = 'rgba(40,80,150,0.07)'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 70, 128); g.stroke(); }
+        for (let i = -128; i < 256; i += 15) { g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(i + 3, 0); g.lineTo(i + 73, 128); g.stroke(); }
+        const tx = new THREE.CanvasTexture(c); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(2, 1.5); return tx;
+      });
+      bodyMat.map = hatch; bodyMat.needsUpdate = true;
+      const spikeM = mkStd('rgb(54,108,170)');
+      crownG = new THREE.Group();
+      for (const [x, s] of [[-0.3, 0.7], [0, 1], [0.3, 0.7]]) {
+        const sp = new THREE.Mesh(FX3.geo('spike', () => new THREE.ConeGeometry(1, 1, 4)), spikeM);
+        sp.scale.set(w * 0.2, w * 0.3 * s, w * 0.16); sp.position.set(x * w, w * 0.12 * s, -w * 0.08);
+        crownG.add(sp);
+      }
+      inner.add(crownG);
+      tailG = new THREE.Group();
+      [[0, 0, 0.2, 1], [0, 0.04, 0.17, 0.75], [0, 0.12, 0.13, 0.5]].forEach(([x, y, r, k], i) => {
+        const s = new THREE.Mesh(SPH_S, bodyMat); s.scale.setScalar(w * r); s.position.set(x, w * y + 0, -w * (0.2 + i * 0.2)); tailG.add(s);
+        if (i < 2) { const sp = new THREE.Mesh(FX3.geo('spike', () => new THREE.ConeGeometry(1, 1, 4)), spikeM); sp.scale.set(w * 0.07, w * 0.14, w * 0.07); sp.position.set(0, w * (r + 0.02), -w * (0.2 + i * 0.2)); tailG.add(sp); }
+      });
+      inner.add(tailG);
+    }
+    root.userData = { tail: tailG, crown: crownG, mouth, mouthO, w, h, inner, body, belly, bodyMat, eyes, eyeSides, feet, sprout: sproutG, petals: petalG, wingL, hands, mats, opts, oy: 0 };
 
     // Soft contact shadow (replaces real-time character shadows: cheaper and gentler)
     const sh = new THREE.Mesh(
@@ -793,7 +820,8 @@ export const render3dMethods = {
     u.eyes.position.y = h / 2 * sy;
     if (u.sprout) u.sprout.position.set(0, h * sy - 3, 0);
     if (u.petals) u.petals.position.set(0, h * sy + 4, 0);
-    if (u.crown) u.crown.position.set(0, h * sy - 6, 0);
+    if (u.crown) u.crown.position.set(0, h * sy - (u.tail ? 3 : 6), 0);
+    if (u.tail) u.tail.position.set(0, h * sy * 0.28, 0);
   },
 
   /** Shared, lively pose: foot steps, swinging arms, airborne tuck/cheer, eye look-at, open mouth, squint. */
@@ -936,7 +964,15 @@ export const render3dMethods = {
     // Player
     {
       const w = WC.playerWidth, h = WC.playerHeight;
-      const a = this.getActor('player', () => this.makeBlob({ w, h, top: 'rgb(64,224,115)', bot: 'rgb(23,158,71)', foot: 'rgb(18,128,58)', stroke: 'rgb(15,77,38)' }));
+      const dino = this.character === 'dino';
+      if (T.pChar !== this.character) {   // character changed: rebuild the player actor
+        const old = T.actors.get('player');
+        if (old) { T.actorRoot.remove(old); if (old.userData.shadow) T.actorRoot.remove(old.userData.shadow); FX3.disposeTree(old); T.actors.delete('player'); }
+        T.pChar = this.character;
+      }
+      const a = this.getActor('player', () => dino
+        ? this.makeBlob({ w, h, top: 'rgb(78,168,255)', bot: 'rgb(190,226,255)', foot: 'rgb(62,114,178)', stroke: 'rgb(26,52,104)', sprout: false, dino: true })
+        : this.makeBlob({ w, h, top: 'rgb(64,224,115)', bot: 'rgb(23,158,71)', foot: 'rgb(18,128,58)', stroke: 'rgb(15,77,38)' }));
       const u = a.userData;
       a.visible = !!p.visible;
       const hanging = p.state === 'hanging';
@@ -960,7 +996,8 @@ export const render3dMethods = {
       this.fitBlob(a, p.sqX, p.sqY);
       const flashRed = (p.redFlash > 0 && Math.floor(t * 24) % 2 === 0) || (dying && this.lastDeathReason === 'pitFire');
       const flashGood = p.goodFlash > 0 && !flashRed && !dying;
-      this.setBlobColors(a, flashRed ? GFX.COLORS.hurt : (flashGood ? GFX.COLORS.good : GFX.COLORS.green));
+      this.setBlobColors(a, flashRed ? GFX.COLORS.hurt : (flashGood ? GFX.COLORS.good : (dino ? GFX.COLORS.dino : GFX.COLORS.green)));
+      if (u.tail) u.tail.rotation.y = p.facing * 1.0 + Math.sin(t * 3.2) * 0.22 + Math.sin(p.walkCycle) * 0.2 * ((p.grounded && Math.abs(p.vx) > 1) ? 1 : 0);
       // sprout sway
       if (u.sprout) u.sprout.rotation.z = -p.sprout;
       // pose: steps, swinging arms, airborne cheer/tuck, eyes tracking the nearest red, open mouth
