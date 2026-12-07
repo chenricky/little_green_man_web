@@ -318,6 +318,8 @@ export class Garden {
     const trunks = new THREE.InstancedMesh(CYL, std(0x7b5233), n);
     const leaves = new THREE.InstancedMesh(ICO, std(0xffffff, { roughness: 0.8 }), n * 4);
     const cherry = [0xf5a9c4, 0xf08db0, 0xffc3d6], maple = [0xc8403a, 0xd9553c], green = [0x5fae4a, 0x4f9a43, 0x74b955];
+    this.choppable = [];
+    this.treeMeshes = { trunks, leaves };
     trees.forEach((t, i) => {
       const s = t.s * 1.1;
       setInst(trunks, i, t.x, 17 * s, t.z, 4.6 * s, 34 * s, 4.6 * s);
@@ -327,7 +329,13 @@ export class Garden {
         setInst(leaves, i * 4 + k, t.x + Math.cos(a) * rr, (k === 3 ? 56 : 42 + k * 5) * s, t.z + Math.sin(a) * rr, rad, rad * 0.86, rad);
         leaves.setColorAt(i * 4 + k, new THREE.Color(pal[(i + k) % pal.length]));
       }
-      if (!t.outer) this.obstacles.push({ x: t.x, z: t.z, r: 9 * s });
+      if (!t.outer) {
+        const obs = { x: t.x, z: t.z, r: 9 * s };
+        this.obstacles.push(obs);
+        const leafP = [];
+        for (let k = 0; k < 4; k++) { const a = k * 1.7 + t.x, rr = k === 3 ? 0 : 11 * s, rad = (k === 3 ? 20 : 17) * s; leafP.push([t.x + Math.cos(a) * rr, (k === 3 ? 56 : 42 + k * 5) * s, t.z + Math.sin(a) * rr, rad]); }
+        this.choppable.push({ i, x: t.x, z: t.z, s, obs, r0: obs.r, leafP, hp: 3, state: 'alive', t: 0, shake: 0, col: pal[i % pal.length] });
+      }
     });
     trunks.castShadow = leaves.castShadow = true; trunks.receiveShadow = leaves.receiveShadow = true;
     this.scene.add(trunks, leaves);
@@ -564,6 +572,45 @@ export class Garden {
       if (r.state === 'tamed') continue;
       if (Math.hypot(r.x - P.x, r.z - P.z) < 82) this.tame(r);
     }
+    for (const T of this.choppable) {   // the spin also chops trees: 3 hits fell one (it regrows later)
+      if (T.state === 'alive' && Math.hypot(T.x - P.x, T.z - P.z) < 66) this.chop(T);
+    }
+  }
+  chop(T) {
+    T.hp--; T.shake = 0.38;
+    this.sfx('playChop');
+    this.burst(T.x, 22, T.z, 10, 0xa8723c, 70, 90, 220);
+    this.burst(T.x, 46 * T.s, T.z, 14, T.col, 60, 60, 120);
+    if (T.hp <= 0) {
+      T.state = 'falling'; T.t = 0; T.obs.r = -100;
+      this.sfx('playBossHit');
+      this.burst(T.x, 30, T.z, 30, T.col, 110, 120, 160);
+      this.dropCoins(T.x, T.z, 3);
+    }
+  }
+  writeTree(T, k, off) {
+    const { trunks, leaves } = this.treeMeshes, s = T.s, kk = Math.max(0.0001, k);
+    setInst(trunks, T.i, T.x + off * 0.25, 17 * s * kk, T.z, 4.6 * s * kk, 34 * s * kk, 4.6 * s * kk);
+    T.leafP.forEach(([x, y, z, rad], j) => setInst(leaves, T.i * 4 + j, T.x + (x - T.x) * kk + off, y * kk, T.z + (z - T.z) * kk, rad * kk, rad * 0.86 * kk, rad * kk));
+    trunks.instanceMatrix.needsUpdate = true; leaves.instanceMatrix.needsUpdate = true;
+  }
+  updateTrees(dt) {
+    for (const T of this.choppable) {
+      if (T.state === 'alive') {
+        if (T.shake > 0) { T.shake = Math.max(0, T.shake - dt); this.writeTree(T, 1, Math.sin(this.gameTime * 55) * 2.6 * (T.shake / 0.38)); }
+      } else if (T.state === 'falling') {
+        T.t += dt; const k = Math.min(1, T.t / 0.4);
+        this.writeTree(T, 1 - k * k, Math.sin(this.gameTime * 40) * 2 * (1 - k));
+        if (k >= 1) { T.state = 'felled'; T.t = 0; }
+      } else if (T.state === 'felled') {
+        T.t += dt;
+        if (T.t > 50 && Math.hypot(T.x - this.P.x, T.z - this.P.z) > 60) { T.state = 'growing'; T.t = 0; T.hp = 3; }
+      } else if (T.state === 'growing') {
+        T.t += dt; const k = Math.min(1, T.t / 1.2);
+        this.writeTree(T, easeOutBack(k), 0);
+        if (k >= 1) { T.state = 'alive'; T.obs.r = T.r0; this.writeTree(T, 1, 0); }
+      }
+    }
   }
   tame(r) {
     r.state = 'tamed'; r.t = 0;
@@ -679,6 +726,7 @@ export class Garden {
       if (g.userData.pop !== undefined) { g.userData.pop += dt; const k = Math.min(1, g.userData.pop / 0.8); g.scale.setScalar(Math.max(0.001, easeOutBack(k))); if (k >= 1) delete g.userData.pop; }
       if (g.userData.anim) g.userData.anim(t);
     }
+    this.updateTrees(dt);
     for (const fn of this.updaters) fn(dt);
     this.updateParticles(dt);
     this.updateButterflies(dt);
