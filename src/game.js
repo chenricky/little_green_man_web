@@ -512,8 +512,31 @@ export class Game {
       // every other death (out of breath, crush) still drops a fresh character in at the start of the floor.
       this.syncHud();
       if ((reason === 'pitWater' || reason === 'pitFire' || reason === 'pitGeneric') && this.rescueFromPit()) return;
+      if (reason === 'outOfBreath' && this.reviveInPlace()) return;
       this.retryFloor();
     }
+  }
+
+  /** Ran out of air in the ocean: take a fresh breath and carry on right where you are (same floor, same spot). */
+  reviveInPlace() {
+    const p = this.p, L = this.world.layout;
+    if (!L.isOceanFloor) return false;
+    const cx = p.x + WC.playerWidth / 2;
+    p.y = Math.max(WC.groundY, p.y); p.vx = 0; p.vy = 0;
+    p.state = 'onGround'; p.grounded = false; p.onStairs = false; p.isJumping = false;
+    p.lean = 0; p.dyingT = 0; p.alpha = 1; p.appearScale = 1; p.visible = true;
+    p.redFlash = 0; p.invuln = 1.6; p.happyEye = 0.8;
+    this.squash(1.15, 0.88);
+    this.phase = 'playing';
+    this.lastDeathReason = null;
+    this.resetBreath(true);
+    this.lastBreathWarn = 4; this.lowBreathHint = false;
+    this.audio.setUnderwater(!!this.wasSubmerged);
+    this.audio.playBreathRefill();
+    this.spawnSparkles(cx, p.y + WC.playerHeight, '#a6f7ff', 14);
+    for (let i = 0; i < 10; i++) this.spawnBubble(cx + rand(-10, 10), p.y + WC.playerHeight / 2, rand(-30, 30), rand(40, 100), rand(2, 4.5));
+    this.syncHud();
+    return true;
   }
 
   /** A free standing spot next to the pit the player fell into (nearest side first). Returns the player's left x, or null. */
