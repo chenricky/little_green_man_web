@@ -1,4 +1,4 @@
-import { WaterWaveSim, FloorLayout, WC, clamp, rand, H, easeOutBack, W, seasonForFloor } from './level.js';
+import { WaterWaveSim, FloorLayout, WC, clamp, rand, H, easeOutBack, easeOutCubic, W, seasonForFloor } from './level.js';
 import { BOSS, bossMethods } from './boss.js';
 import { worldMethods } from './world.js';
 import { groveMethods } from './grove.js';
@@ -533,7 +533,7 @@ export class Game {
     for (const side of leftFirst ? [-1, 1] : [1, -1]) {
       for (let off = 0; off <= 160; off += 8) {
         const x = side < 0 ? pit.x - 8 - w - off : pit.x + pit.width + 8 + off;
-        if (free(x)) return x;
+        if (free(x)) return { x, pit, side };
       }
     }
     return null;
@@ -541,22 +541,79 @@ export class Game {
 
   /** Pull the player out of the pit and let them carry on from beside it. */
   rescueFromPit() {
-    const x = this.findPitRescueX();
-    if (x === null) return false;
-    const p = this.p;
-    p.x = x; p.y = WC.groundY; p.vx = 0; p.vy = 0;
-    p.state = 'onGround'; p.grounded = true; p.onStairs = false; p.isJumping = false;
-    p.lean = 0; p.dyingT = 0; p.alpha = 1; p.appearScale = 1; p.visible = true;
-    p.redFlash = 0; p.invuln = 1.6;
-    this.squash(1.25, 0.8);
-    this.phase = 'playing';
-    this.lastDeathReason = null;
-    this.pitSplashTriggered = false;
-    this.spawnDust(x + WC.playerWidth / 2, WC.groundY + 2, 8);
-    this.spawnSparkles(x + WC.playerWidth / 2, WC.groundY + 18, 'rgba(255,255,255,0.9)', 8);
-    this.syncHud();
+    const info = this.findPitRescueX();
+    if (!info) return false;
+    this.beginPitClimb(info);
     return true;
   }
+
+  /** The player grabs the lip of the pit, hauls themself up, and stands on the ground beside it (water drips / fire smokes on the way). */
+  beginPitClimb({ x, pit, side }) {
+    const p = this.p, w = WC.playerWidth, h = WC.playerHeight;
+    const edge = side < 0 ? pit.x : pit.x + pit.width;
+    p.vx = 0; p.vy = 0; p.lean = 0; p.alpha = 1; p.appearScale = 1; p.visible = true; p.redFlash = 0; p.onStairs = false; p.isJumping = false;
+    p.state = 'hanging'; p.hangAnchored = true; p.grounded = false; p.invuln = 3; p.grip = WC.maxGripDuration;
+    this.phase = 'climbing';
+    this.climb = {
+      t: 0, kind: pit.kind, side, standX: x, x0: p.x, y0: p.y,
+      hx: edge + (side < 0 ? 3 : -3) - w / 2,       // hands on the lip: body centre just inside the pit
+      hy: WC.groundY - (h - 1.5),                    // body hangs below the ground line
+      acc: 0, started: false,
+    };
+    this.pitSplashTriggered = false;
+  }
+
+  updateClimb(dt) {
+    const c = this.climb, p = this.p, w = WC.playerWidth, cx = p.x + w / 2;
+    if (!c) { this.phase = 'playing'; return; }
+    c.t += dt;
+    const t = c.t, lerp = (a, b, s) => a + (b - a) * s;
+    const A = 0.45, B = 1.15;    // reach the lip, then haul up and over
+    if (!c.started) {
+      c.started = true;
+      if (c.kind === 'water') { this.spawnWaterSplashFX(cx, 52, 115); this.audio.playWaterSplash(); }
+      else { this.spawnSparkles(cx, 56, 'rgba(255,170,60,0.95)', 8); }
+    }
+    if (t < A) {
+      const s = easeOutCubic(t / A);
+      p.x = lerp(c.x0, c.hx, s);
+      p.y = lerp(c.y0, c.hy, s) + Math.sin(Math.PI * s) * 16;
+      p.vx = 0; p.lean = 0;
+    } else if (t < B) {
+      const s = (t - A) / (B - A), e = s * s * (3 - 2 * s);
+      p.y = lerp(c.hy, WC.groundY, e);
+      p.x = lerp(c.hx, c.standX, Math.max(0, (s - 0.45) / 0.55));
+      p.vx = c.side * 24;                            // kicks the legs like a ceiling shimmy
+      p.hangWalk += dt * 14;
+      p.lean = c.side * Math.sin(Math.PI * s) * -0.22;
+      if (Math.floor(t * 9) !== Math.floor((t - dt) * 9)) this.audio.playCeilingShimmyStep();
+    } else {
+      // over the edge: stand up, shake it off
+      p.x = c.standX; p.y = WC.groundY; p.vx = 0; p.vy = 0; p.lean = 0;
+      p.state = 'onGround'; p.grounded = true; p.hangAnchored = false;
+      p.invuln = 1.4; p.happyEye = 0.7;
+      this.squash(1.28, 0.78);
+      this.audio.playLand(0.9);
+      this.spawnDust(p.x + w / 2, WC.groundY + 2, 8);
+      this.spawnSparkles(p.x + w / 2, WC.groundY + 18, 'rgba(255,255,255,0.9)', 6);
+      this.phase = 'playing'; this.lastDeathReason = null; this.climb = null;
+      this.syncHud();
+      return;
+    }
+    // drips / smoke while climbing
+    c.acc += dt;
+    if (c.acc >= 0.05) {
+      c.acc = 0;
+      const bx = p.x + w / 2 + rand(-9, 9), by = p.y + rand(2, WC.playerHeight);
+      if (c.kind === 'water') {
+        this.addFx({ k: 'dot', x: bx, y: by, vx: rand(-12, 12), vy: rand(-10, 20), g: -420, drag: 0.98, life: rand(0.35, 0.6), r: rand(1.4, 2.6), color: 'rgba(150,222,255,0.9)' });
+      } else {
+        this.spawnDust(bx, by + 4, 1, 'rgba(58,50,50,0.7)');
+        if (Math.random() < 0.5) this.addFx({ k: 'dot', x: bx, y: by, vx: rand(-14, 14), vy: rand(20, 55), g: -60, drag: 0.97, life: rand(0.3, 0.55), r: rand(1.2, 2.2), color: 'rgba(255,170,70,0.9)' });
+      }
+    }
+  }
+
 
   /* ---------------- Main update ---------------- */
   update(rawDt) {
@@ -618,6 +675,12 @@ export class Game {
       case 'dying':
         this.updatePitHazards(dt);
         this.updateDying(dt);
+        break;
+      case 'climbing':
+        this.updatePitHazards(dt);
+        this.updateReds(dt);
+        this.updateFlowers(dt);
+        this.updateClimb(dt);
         break;
       case 'pitDead':
         this.updatePitHazards(dt);
