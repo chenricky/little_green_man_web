@@ -11,6 +11,7 @@ import { clamp, easeOutBack } from './level.js';
    World units match the main game (a character is 28 x 34). Ground is the y = 0 plane; x to the right, z toward the camera. */
 
 const BOUND = { rx: 860, rz: 640 };                    // walkable ellipse
+const WALK = { rx: BOUND.rx * 1.3, rz: BOUND.rz * 1.3 };   // outer limit of the invisible wall: boulders and trees block, the gaps between them are open
 const POND = { x: -430, z: -40, r: 125 };
 const SHRINE = { x: 0, z: -340 };
 const START = { x: 0, z: 300 };
@@ -329,7 +330,8 @@ export class Garden {
         setInst(leaves, i * 4 + k, t.x + Math.cos(a) * rr, (k === 3 ? 56 : 42 + k * 5) * s, t.z + Math.sin(a) * rr, rad, rad * 0.86, rad);
         leaves.setColorAt(i * 4 + k, new THREE.Color(pal[(i + k) % pal.length]));
       }
-      if (!t.outer) {
+      if (t.outer) this.obstacles.push({ x: t.x, z: t.z, r: 8 * s });
+      else {
         const obs = { x: t.x, z: t.z, r: 9 * s };
         this.obstacles.push(obs);
         const leafP = [];
@@ -342,8 +344,9 @@ export class Garden {
     // boulders along the rim
     const rocks = new THREE.InstancedMesh(ICO, std(0xa6a69c, { roughness: 1 }), 46);
     for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * Math.PI * 2, k = 0.99 + r() * 0.05, s = 18 + r() * 22;
+      const a = (i / 46) * Math.PI * 2, k = 0.99 + r() * 0.05, s = 14 + r() * 14;
       setInst(rocks, i, Math.cos(a) * BOUND.rx * k, s * 0.4, Math.sin(a) * BOUND.rz * k, s * 1.2, s * 0.8, s, r() * 6);
+      this.obstacles.push({ x: Math.cos(a) * BOUND.rx * k, z: Math.sin(a) * BOUND.rz * k, r: s });
       rocks.setColorAt(i, new THREE.Color().setHSL(0.11, 0.06, 0.52 + r() * 0.12));
     }
     rocks.castShadow = rocks.receiveShadow = true; this.scene.add(rocks);
@@ -547,7 +550,7 @@ export class Garden {
 
   /* ---------------- Gameplay ---------------- */
   blocked(x, z) {
-    if ((x * x) / (BOUND.rx * BOUND.rx) + (z * z) / (BOUND.rz * BOUND.rz) > 1) return true;
+    if ((x * x) / (WALK.rx * WALK.rx) + (z * z) / (WALK.rz * WALK.rz) > 1) return true;
     for (const o of this.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + 10) return true;
     const dp = Math.hypot(x - POND.x, z - POND.z);
     if (dp < POND.r - 4) { if (!(this.built.bridge && Math.abs(z - POND.z) < 24)) return true; }
