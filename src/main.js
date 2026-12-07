@@ -1,5 +1,6 @@
 import { SoundEngine } from './audio.js';
 import { Game } from './game.js';
+import { Garden } from './garden.js';
 import { W, H, SEASONS, WC, FloorLayout } from './level.js';
 import * as THREE from 'three';
 
@@ -13,6 +14,9 @@ Object.assign(window, { Game, WC, FloorLayout });
   const ctx = canvas.getContext('2d');
   const audio = new SoundEngine();
   const game = new Game(audio);
+  const garden = new Garden(game, audio);
+  let appMode = 'run';   // 'run' = side-scrolling adventure, 'garden' = Garden Walk
+  window.__garden = garden;
 
   /* ---------- Retina Canvas Setup (Y-UP 960x540) ---------- */
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -38,6 +42,7 @@ Object.assign(window, { Game, WC, FloorLayout });
     if (canvas.width !== view.pxW) canvas.width = view.pxW;
     if (canvas.height !== view.pxH) canvas.height = view.pxH;
     if (game.t3) game.resize3D(view.pxW, view.pxH, view.portrait);
+    garden.resize(view.pxW, view.pxH, view.portrait);
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
@@ -144,6 +149,12 @@ Object.assign(window, { Game, WC, FloorLayout });
     if (isTouchDevice) { document.getElementById('ts-start-text').textContent = '▶ 點一下開始'; document.getElementById('ts-start-sub').textContent = 'Tap to start'; }
   }
   game.loadLantern();
+  let selMode = 'run';
+  try { selMode = localStorage.getItem('lgm.mode') === 'garden' ? 'garden' : 'run'; } catch (e) {}
+  const modeBtns = [...document.querySelectorAll('.ts-mode')];
+  const markMode = () => modeBtns.forEach((b) => b.classList.toggle('sel', b.dataset.mode === selMode));
+  markMode();
+  modeBtns.forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); selMode = b.dataset.mode; try { localStorage.setItem('lgm.mode', selMode); } catch (_) {} markMode(); b.blur(); }));
   const charBtns = [...document.querySelectorAll('.ts-char')];
   const markChar = () => charBtns.forEach((b) => b.classList.toggle('sel', b.dataset.char === game.character));
   markChar();
@@ -154,14 +165,13 @@ Object.assign(window, { Game, WC, FloorLayout });
     unlockAudio();
     elTitle.classList.add('leaving');
     setTimeout(() => elTitle.classList.add('hidden'), 480);
-    game.resetLevel();
-    syncDOM();
+    if (selMode === 'garden') setMode('garden'); else { game.resetLevel(); syncDOM(); }
     return true;
   }
   const swallowForTitle = (e) => {
     if (!titleOn) return;
     const t = e.target;
-    if (t && t.closest && (t.closest('.toolbar') || t.closest('#overlay-rotate') || (e.type !== 'keydown' && t.closest('.ts-chars')))) return;
+    if (t && t.closest && (t.closest('.toolbar') || t.closest('#overlay-rotate') || (e.type !== 'keydown' && (t.closest('.ts-chars') || t.closest('.ts-modes'))))) return;
     if (startFromTitle()) { e.stopImmediatePropagation(); e.preventDefault && e.cancelable && e.preventDefault(); }
   };
   window.addEventListener('pointerdown', swallowForTitle, { capture: true });
@@ -186,6 +196,7 @@ Object.assign(window, { Game, WC, FloorLayout });
     game.mode3d = on;
     glCanvas.style.display = on ? 'block' : 'none';
     btn3d.classList.toggle('lofi-on', on);
+    garden.set3D(on);
   }
   let saved3d = '1';
   try { saved3d = localStorage.getItem('lgm-3d') || '1'; } catch (e) {}
@@ -194,6 +205,30 @@ Object.assign(window, { Game, WC, FloorLayout });
     set3D(!game.mode3d);
     try { localStorage.setItem('lgm-3d', game.mode3d ? '1' : '0'); } catch (e) {}
   });
+
+  const btnMode = document.getElementById('btn-mode');
+  function setMode(m) {
+    if (m === appMode) return;
+    appMode = m;
+    resetTouchControls();
+    document.body.classList.toggle('mode-garden', m === 'garden');
+    btnMode.innerHTML = m === 'garden' ? '<span>🪜</span><span class="lbl"> 冒險</span>' : '<span>🌸</span><span class="lbl"> 庭園</span>';
+    if (m === 'garden') {
+      garden.enter(view.pxW, view.pxH, view.portrait, game.mode3d);
+      touchJumpLabel.textContent = 'SPIN'; touchJumpSub.textContent = '轉圈';
+    } else {
+      garden.exit();
+      lastHudKey = ''; lastBattleKey = '';
+      syncDOM();
+    }
+  }
+  btnMode.addEventListener('click', () => {
+    unlockAudio();
+    if (titleOn) startFromTitle();
+    setMode(appMode === 'garden' ? 'run' : 'garden');
+    btnMode.blur();
+  });
+  window.__setMode = setMode;
 
   btnLofi.addEventListener('click', () => {
     unlockAudio();
@@ -271,6 +306,7 @@ Object.assign(window, { Game, WC, FloorLayout });
       e.preventDefault();
     }
     unlockAudio();
+    if (appMode === 'garden') { garden.key(e.code, true); return; }
 
     if (e.code === 'KeyP' || e.code === 'Escape') {
       if (!e.repeat) { pausedByRotate = false; game.togglePause(); syncDOM(); }
@@ -293,6 +329,7 @@ Object.assign(window, { Game, WC, FloorLayout });
   });
 
   window.addEventListener('keyup', (e) => {
+    if (appMode === 'garden') { garden.key(e.code, false); return; }
     const mapped = CODE_MAP[e.code];
     if (mapped) game.press(mapped, false);
   });
@@ -337,6 +374,11 @@ Object.assign(window, { Game, WC, FloorLayout });
       const dist = Math.hypot(dx, dy);
       const k = dist > maxR ? maxR / dist : 1;
       knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+      if (appMode === 'garden') {
+        const f = dist < PAD_DEADZONE ? 0 : Math.min(1, dist / maxR);
+        garden.setStick(dist ? (dx / dist) * f : 0, dist ? (dy / dist) * f : 0);
+        return;
+      }
 
       let next = null;
       if (dist >= PAD_DEADZONE) {
@@ -350,6 +392,7 @@ Object.assign(window, { Game, WC, FloorLayout });
       pointerId = null;
       pad.classList.remove('active');
       knob.style.transform = '';
+      garden.setStick(0, 0);
       for (const k in hints) hints[k].classList.remove('on');
       if (dir) { const d = dir; dir = null; game.press(d, false); }
     }
@@ -406,6 +449,7 @@ Object.assign(window, { Game, WC, FloorLayout });
       }
       ptr = e.pointerId;
       el.classList.add('pressed');
+      if (appMode === 'garden') { garden.spin(); return; }
       game.press('space', true, false);
     });
     const end = (e) => { if (e.pointerId === ptr) { e.preventDefault(); reset(); } };
@@ -425,12 +469,11 @@ Object.assign(window, { Game, WC, FloorLayout });
 
   /* ---------- Auto-Pause on Tab Switch / Window Blur ---------- */
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { resetTouchControls(); game.autoPause(); syncDOM(); }
+    if (document.hidden) { resetTouchControls(); if (appMode === 'run') { game.autoPause(); syncDOM(); } }
   });
   window.addEventListener('blur', () => {
     resetTouchControls();
-    game.autoPause();
-    syncDOM();
+    if (appMode === 'run') { game.autoPause(); syncDOM(); }
   });
 
   /* ---------- DOM HUD Synchronization ---------- */
@@ -611,6 +654,7 @@ Object.assign(window, { Game, WC, FloorLayout });
 
   /* ---------- Start Directly in Game + Check Orientation ---------- */
   game.start();
+  if (!titleOn && /[?&]mode=garden\b/.test(location.search)) setMode('garden');
   updateOrientationState();
   syncDOM();
 
@@ -648,6 +692,11 @@ Object.assign(window, { Game, WC, FloorLayout });
     const dt = Math.min(0.05, Math.max(0, (ts - lastTS) / 1000));
     lastTS = ts;
 
+    if (appMode === 'garden') {
+      try { garden.update(dt); garden.render(); } catch (e) { console.error('garden error', e); }
+      requestAnimationFrame(frame);
+      return;
+    }
     try {
       padKeepAlive();
       game.update(dt);

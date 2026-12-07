@@ -25,6 +25,7 @@
         <span class="title-text"><span class="w1">Little</span> <span class="w2">Green</span> <span class="w3">Man</span></span>
       </div>
       <div class="toolbar-actions">
+        <button id="btn-mode" class="tb-btn" type="button" title="Switch game mode"><span>🌸</span><span class="lbl"> 庭園</span></button>
         <button id="btn-3d" class="tb-btn lofi-on" type="button" title="Toggle 3D view">🧊 3D</button>
         <button id="btn-touch" class="tb-btn" type="button" title="Toggle On-Screen Touch Controls">🎮 Touch</button>
         <button id="btn-lofi" class="tb-btn lofi-on" type="button" title="Toggle Lo-Fi Chill Music">♫ Lo-Fi</button>
@@ -39,6 +40,7 @@
       <div class="stage">
         <canvas id="gl-canvas"></canvas>
         <canvas id="game-canvas"></canvas>
+        <canvas id="garden-canvas" style="display:none"></canvas>
         <div class="grade-tone" aria-hidden="true"></div>
         <div class="grade-grain" aria-hidden="true"></div>
         <div class="grade-vignette" aria-hidden="true"></div>
@@ -65,6 +67,15 @@
           </div>
         </div>
 
+        <!-- Garden Walk HUD -->
+        <div id="garden-hud" class="garden-hud hidden">
+          <div class="gh-row">
+            <div class="gh-pill">🪙 <b id="gh-coins">0</b></div>
+            <div class="gh-pill">🌸 庭園 <b id="gh-prog">0/5</b></div>
+          </div>
+          <div id="gh-tip" class="gh-tip">走動：WASD / 方向鍵 / 搖桿 · 轉圈趕走紅怪、掉出金幣：空白鍵 / SPIN 鈕 · 站上格子投入金幣，讓庭園長大</div>
+        </div>
+
         <!-- Boss battle HUD -->
         <div id="boss-hud" class="boss-hud hidden">
           <div class="boss-name">👹 BIG BOSS</div>
@@ -83,6 +94,10 @@
             <span class="ts-w ts-w1">Little</span><span class="ts-w ts-w2">Green</span><span class="ts-w ts-w3">Man</span>
           </div>
           <div class="ts-tag">爬樓層 · 砍樹林 · 打敗大魔王<br><small>Climb the floors · Chop the grove · Beat the boss</small></div>
+          <div class="ts-modes" id="ts-modes">
+            <button type="button" class="ts-mode" data-mode="run"><span>🪜</span> 橫向冒險<small>Adventure</small></button>
+            <button type="button" class="ts-mode" data-mode="garden"><span>🌸</span> 庭園漫步<small>Garden Walk · 放鬆模式</small></button>
+          </div>
           <div class="ts-chars" id="ts-chars">
             <button type="button" class="ts-char" data-char="green" aria-label="小綠人">
               <span class="ts-art ts-art-green" aria-hidden="true"><i class="sp"></i><i class="bd"><b></b><b></b><em></em></i></span>
