@@ -24,6 +24,13 @@ const PADS = [
   { id: 'koi', x: -440, z: -250, cost: 25, label: '錦鯉' },
 ];
 const SAVE_KEY = 'lgm.garden';
+// little friends join as the total coins earned grows; they follow you and help chop trees / shoo reds / fetch coins
+const FRIEND_AT = [12, 35, 70];
+const FRIENDS = [
+  { top: 'rgb(143,247,199)', bot: 'rgb(56,204,158)', stroke: 'rgb(20,107,77)' },
+  { top: 'rgb(184,235,255)', bot: 'rgb(122,184,252)', stroke: 'rgb(46,87,168)' },
+  { top: 'rgb(255,209,184)', bot: 'rgb(250,138,148)', stroke: 'rgb(143,46,66)' },
+];
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 function setInst(mesh, i, x, y, z, sx, sy, sz, ry = 0) {
@@ -51,6 +58,7 @@ export class Garden {
     this.hud = document.getElementById('garden-hud');
     this.elCoins = document.getElementById('gh-coins');
     this.elProg = document.getElementById('gh-prog');
+    this.elPal = document.getElementById('gh-pal');
     this.elTip = document.getElementById('gh-tip');
     this.load();
   }
@@ -60,14 +68,14 @@ export class Garden {
 
   /* ---------------- Save ---------------- */
   load() {
-    this.coins = 0; this.paid = {}; this.built = {}; this.felled = [];
+    this.coins = 0; this.paid = {}; this.built = {}; this.felled = []; this.earned = 0;
     try {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-      if (s) { this.coins = s.coins | 0; this.paid = s.paid || {}; this.built = s.built || {}; this.felled = s.felled || []; }
+      if (s) { this.coins = s.coins | 0; this.paid = s.paid || {}; this.built = s.built || {}; this.felled = s.felled || []; this.earned = s.earned | 0; }
     } catch (e) { /* ignore */ }
   }
-  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ coins: this.coins, paid: this.paid, built: this.built, felled: this.felled })); } catch (e) { /* ignore */ } }
-  resetSave() { this.coins = 0; this.paid = {}; this.built = {}; this.felled = []; this.save(); }
+  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ coins: this.coins, paid: this.paid, built: this.built, felled: this.felled, earned: this.earned })); } catch (e) { /* ignore */ } }
+  resetSave() { this.coins = 0; this.paid = {}; this.built = {}; this.felled = []; this.earned = 0; this.save(); }
 
   /* ---------------- Lifecycle ---------------- */
   enter(pxW, pxH, portrait, mode3d) {
@@ -160,6 +168,8 @@ export class Garden {
     this.reds = []; this.coinList = []; this.golds = [];
     this.redTimer = 1.5; this.goldTimer = 5; this.slowT = 0;
     this.rings = [];
+    this.friends = []; this.helpT = 0;
+    for (let i = 0; i < FRIEND_AT.length; i++) if (this.earned >= FRIEND_AT[i]) this.spawnFriend(i, true);
     for (const id of Object.keys(this.built)) if (this.built[id]) this.buildItem(id, true);
     this.rebuildCam();
     this.set3D(this.mode3d);
@@ -566,7 +576,7 @@ export class Garden {
   spin() {
     const P = this.P;
     if (!this.active || !P || P.spinCd > 0) return;
-    P.spinT = 0.5; P.spinCd = 0.85;
+    P.spinT = 0.5; P.spinCd = 0.85; this.helpT = 10;   // friends join in the chopping for a while after you spin
     this.sfx('playFlip');
     this.burst(P.x, 8, P.z, 16, 0xffb6cf, 90, 40, 80);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
@@ -648,7 +658,28 @@ export class Garden {
       this.coinList.push({ m, x, z, y: 16, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 150 + Math.random() * 60, t: 0, ground: false });
     }
   }
-  addCoins(n) { this.coins += n; this.save(); this.syncHud(); this.hudBump = 0.3; }
+  addCoins(n) {
+    this.coins += n; this.earned += n;
+    for (let i = this.friends.length; i < FRIEND_AT.length; i++) if (this.earned >= FRIEND_AT[i]) { this.spawnFriend(i, false); this.tipMsg('✨ 新的小夥伴加入了！牠會跟著你，幫忙撿金幣、砍樹、趕紅怪'); }
+    this.save(); this.syncHud(); this.hudBump = 0.3;
+  }
+  /** A walkable spot close to (x, z): used so friends never appear inside the pond, a tree or a rock. */
+  freeSpotNear(x, z) {
+    for (let rad = 0; rad <= 160; rad += 24) for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * 6.283, px = x + Math.cos(a) * rad, pz = z + Math.sin(a) * rad;
+      if (!this.blocked(px, pz)) return [px, pz];
+    }
+    return [this.P.x, this.P.z];
+  }
+  tipMsg(t) { this.elTip.textContent = t; this.elTip.style.opacity = 1; this.tipT = 6; }
+  spawnFriend(i, instant) {
+    const P = this.P, pal = FRIENDS[i];
+    const root = this.makeBlob({ w: 22, h: 24, top: pal.top, bot: pal.bot, foot: pal.stroke, stroke: pal.stroke, sprout: true, eyeScale: 1.1 });
+    this.actors.add(root); this.actors.add(root.userData.shadow);
+    const a = i * 2.1 + 2.5, [x, z] = this.freeSpotNear(P.x + Math.cos(a) * 46, P.z + Math.sin(a) * 46);
+    this.friends.push({ root, i, x, z, vx: 0, vz: 0, yaw: 0, cycle: 0, cd: 0, tt: 0, target: null, spinT: 0, stuck: 0, pop: instant ? 1 : 0 });
+    if (!instant) { this.sfx('playCompanionJoin'); this.burst(x, 16, z, 40, pal.top.match(/\d+/g).reduce((n, v) => n * 256 + (+v), 0), 100, 110, 100); }
+  }
 
   spawnRed() {
     const P = this.P;
@@ -729,6 +760,7 @@ export class Garden {
 
     this.updateReds(dt);
     this.updateCoins(dt);
+    this.updateFriends(dt);
     this.updateGolds(dt);
     this.updatePads(dt);
 
@@ -801,6 +833,75 @@ export class Garden {
     }
   }
 
+  pickFriendTarget(c) {
+    const P = this.P, taken = (ref) => this.friends.some((o) => o !== c && o.target && o.target.ref === ref);
+    let best = null, bd = 1e9;
+    const consider = (type, ref, x, z, maxFromPlayer) => {
+      if (Math.hypot(x - P.x, z - P.z) > maxFromPlayer || taken(ref)) return;
+      const d = Math.hypot(x - c.x, z - c.z); if (d < bd) { bd = d; best = { type, ref }; }
+    };
+    for (const k of this.coinList) if (k.ground && k.t > 0.5) consider('coin', k, k.x, k.z, 240);
+    if (best) return best;
+    if (this.helpT > 0) {
+      for (const r of this.reds) if (r.state !== 'tamed') consider('red', r, r.x, r.z, 280);
+      if (best) return best;
+      for (const T of this.choppable) if (T.state === 'alive') consider('tree', T, T.x, T.z, 260);
+    }
+    return best;
+  }
+  updateFriends(dt) {
+    const P = this.P;
+    this.helpT = Math.max(0, this.helpT - dt);
+    this.friends.forEach((c, n) => {
+      const u = c.root.userData;
+      c.cd = Math.max(0, c.cd - dt); c.spinT = Math.max(0, c.spinT - dt); c.tt -= dt;
+      if (c.pop < 1) c.pop = Math.min(1, c.pop + dt * 2.5);
+      const tg = c.target;
+      const valid = tg && ((tg.type === 'coin' && this.coinList.includes(tg.ref)) || (tg.type === 'red' && tg.ref.state !== 'tamed' && this.reds.includes(tg.ref)) || (tg.type === 'tree' && tg.ref.state === 'alive'));
+      if (!valid) c.target = null;
+      if (c.tt <= 0 || !c.target) { c.tt = 0.35; c.target = this.pickFriendTarget(c); }
+      // where to go
+      let gx, gz, stop = 8;
+      if (c.target) {
+        const r = c.target.ref; gx = r.x; gz = r.z; stop = c.target.type === 'coin' ? 4 : (c.target.type === 'red' ? 34 : 38);
+      } else {
+        const back = 36 + n * 16, side = (n - (this.friends.length - 1) / 2) * 30;
+        gx = P.x - Math.sin(P.yaw) * back + Math.cos(P.yaw) * side; gz = P.z - Math.cos(P.yaw) * back - Math.sin(P.yaw) * side; stop = 10;
+      }
+      const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz);
+      if (Math.hypot(P.x - c.x, P.z - c.z) > 430) { [c.x, c.z] = this.freeSpotNear(P.x + 40, P.z + 40); this.burst(c.x, 14, c.z, 10, 0xffffff, 40, 40, 80); }
+      const sp = d > stop ? Math.min(175, 30 + (d - stop) * 4) : 0;
+      const tx = d > 0.01 ? dx / d * sp : 0, tz = d > 0.01 ? dz / d * sp : 0;
+      c.vx += (tx - c.vx) * (1 - Math.exp(-9 * dt)); c.vz += (tz - c.vz) * (1 - Math.exp(-9 * dt));
+      const ox = c.x, oz = c.z;
+      this.moveEntity(c, c.vx * dt, c.vz * dt);
+      c.stuck = (Math.hypot(c.x - ox, c.z - oz) < sp * dt * 0.25 && sp > 20) ? c.stuck + dt : 0;
+      if (c.stuck > 1.2) { c.target = null; c.tt = 1.5; c.stuck = 0; }   // blocked by a rock or tree: give up that target for a moment
+      const spd = Math.hypot(c.vx, c.vz);
+      if (spd > 8) { let a = Math.atan2(c.vx, c.vz) - c.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); c.yaw += a * (1 - Math.exp(-12 * dt)); }
+      c.cycle += spd * dt * 0.14;
+      // actions
+      if (c.target) {
+        const tgt = c.target, r = tgt.ref, dd = Math.hypot(r.x - c.x, r.z - c.z);
+        if (tgt.type === 'coin' && dd < 16) {
+          this.coinList.splice(this.coinList.indexOf(r), 1); this.scene.remove(r.m);
+          this.addCoins(1); this.sfx('playBreathRefill'); this.burst(r.x, 10, r.z, 5, 0xffd24d, 35, 50, 120); c.target = null;
+        } else if (tgt.type === 'red' && dd < 46 && c.cd <= 0) {
+          c.cd = 1.6; c.spinT = 0.5; this.tame(r); c.target = null;
+        } else if (tgt.type === 'tree' && dd < 52 && c.cd <= 0) {
+          c.cd = 0.95; c.spinT = 0.45; this.chop(r);
+        }
+        if (tgt.type !== 'coin') { const fx = r.x - c.x, fz = r.z - c.z; if (c.spinT <= 0 && Math.hypot(fx, fz) < 60) c.yaw = Math.atan2(fx, fz); }
+      }
+      const sp2 = c.spinT > 0 ? 1 - c.spinT / 0.5 : 0, hop = c.spinT > 0 ? Math.sin(sp2 * Math.PI) * 9 : 0;
+      c.root.position.set(c.x, hop, c.z); c.root.rotation.y = c.yaw; c.root.scale.setScalar(Math.max(0.01, c.pop < 1 ? easeOutBack(c.pop) : 1));
+      u.inner.rotation.set(0, c.spinT > 0 ? sp2 * Math.PI * 2 : 0, 0);
+      this.animateBlob(c.root, { moving: spd > 14 ? 1 : 0, cycle: c.cycle, lookX: 0, lookY: 0, happy: c.spinT > 0, mouthOpen: c.spinT > 0, blink: ((this.gameTime + n) % 3.7) < 0.1 });
+      if (u.sprout) u.sprout.rotation.z = Math.sin(this.gameTime * 2.3 + n) * 0.14;
+      u.shadow.position.set(c.x, 0.7, c.z); u.shadow.scale.set(24 * c.root.scale.x, 1, 24 * c.root.scale.x);
+    });
+  }
+
   updateCoins(dt) {
     const P = this.P;
     for (let i = this.coinList.length - 1; i >= 0; i--) {
@@ -852,6 +953,7 @@ export class Garden {
     const n = Object.keys(this.built).filter((k) => this.built[k]).length;
     this.elCoins.textContent = this.coins;
     this.elProg.textContent = n + '/' + PADS.length;
+    if (this.elPal) this.elPal.textContent = (this.friends ? this.friends.length : 0) + '/' + FRIEND_AT.length;
     if (this.celebrate) { this.celebrate = false; this.elTip.textContent = '🌸 庭園完成了！慢慢逛、慢慢看吧 🌸'; this.elTip.style.opacity = 1; this.tipT = 8; }
   }
 
