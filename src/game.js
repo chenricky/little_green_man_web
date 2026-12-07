@@ -508,10 +508,54 @@ export class Game {
       p.y += p.vy * dt;
     }
     if (p.dyingT >= 0.68) {
-      // No game-over window: save the record (via syncHud) and drop a fresh little green man in right away.
+      // No game-over window. Falling into a water / fire pit just pulls you back out beside the pit and play continues;
+      // every other death (out of breath, crush) still drops a fresh character in at the start of the floor.
       this.syncHud();
+      if ((reason === 'pitWater' || reason === 'pitFire' || reason === 'pitGeneric') && this.rescueFromPit()) return;
       this.retryFloor();
     }
+  }
+
+  /** A free standing spot next to the pit the player fell into (nearest side first). Returns the player's left x, or null. */
+  findPitRescueX() {
+    const L = this.world.layout, w = WC.playerWidth, cx = this.p.x + w / 2;
+    let pit = this.pitAt(cx), best = Infinity;
+    if (!pit) for (const q of L.pits) { const d = Math.min(Math.abs(cx - q.x), Math.abs(cx - (q.x + q.width))); if (d < best) { best = d; pit = q; } }
+    if (!pit) return null;
+    const free = (x) => {
+      if (x < 6 || x + w > W - 6 || !L.isOverSolidGround(x, w)) return false;
+      for (const q of L.pits) if (x + w > q.x - 6 && x < q.x + q.width + 6) return false;
+      for (const s of L.stones || []) if (x + w > s.x - 6 && x < s.x + s.width + 6) return false;
+      for (const q of L.pillars || []) if (x + w > q.x - 10 && x < q.x + q.width + 10) return false;
+      return true;
+    };
+    const leftFirst = cx < pit.x + pit.width / 2;
+    for (const side of leftFirst ? [-1, 1] : [1, -1]) {
+      for (let off = 0; off <= 160; off += 8) {
+        const x = side < 0 ? pit.x - 8 - w - off : pit.x + pit.width + 8 + off;
+        if (free(x)) return x;
+      }
+    }
+    return null;
+  }
+
+  /** Pull the player out of the pit and let them carry on from beside it. */
+  rescueFromPit() {
+    const x = this.findPitRescueX();
+    if (x === null) return false;
+    const p = this.p;
+    p.x = x; p.y = WC.groundY; p.vx = 0; p.vy = 0;
+    p.state = 'onGround'; p.grounded = true; p.onStairs = false; p.isJumping = false;
+    p.lean = 0; p.dyingT = 0; p.alpha = 1; p.appearScale = 1; p.visible = true;
+    p.redFlash = 0; p.invuln = 1.6;
+    this.squash(1.25, 0.8);
+    this.phase = 'playing';
+    this.lastDeathReason = null;
+    this.pitSplashTriggered = false;
+    this.spawnDust(x + WC.playerWidth / 2, WC.groundY + 2, 8);
+    this.spawnSparkles(x + WC.playerWidth / 2, WC.groundY + 18, 'rgba(255,255,255,0.9)', 8);
+    this.syncHud();
+    return true;
   }
 
   /* ---------------- Main update ---------------- */
