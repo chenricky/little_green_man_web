@@ -60,14 +60,14 @@ export class Garden {
 
   /* ---------------- Save ---------------- */
   load() {
-    this.coins = 0; this.paid = {}; this.built = {};
+    this.coins = 0; this.paid = {}; this.built = {}; this.felled = [];
     try {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-      if (s) { this.coins = s.coins | 0; this.paid = s.paid || {}; this.built = s.built || {}; }
+      if (s) { this.coins = s.coins | 0; this.paid = s.paid || {}; this.built = s.built || {}; this.felled = s.felled || []; }
     } catch (e) { /* ignore */ }
   }
-  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ coins: this.coins, paid: this.paid, built: this.built })); } catch (e) { /* ignore */ } }
-  resetSave() { this.coins = 0; this.paid = {}; this.built = {}; this.save(); }
+  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ coins: this.coins, paid: this.paid, built: this.built, felled: this.felled })); } catch (e) { /* ignore */ } }
+  resetSave() { this.coins = 0; this.paid = {}; this.built = {}; this.felled = []; this.save(); }
 
   /* ---------------- Lifecycle ---------------- */
   enter(pxW, pxH, portrait, mode3d) {
@@ -149,6 +149,7 @@ export class Garden {
     this.buildPond();
     this.buildShrine();
     this.buildTrees();
+    for (const T of this.choppable) if (this.felled.includes(T.i)) { T.state = 'done'; T.obs.r = -100; this.writeTree(T, 0, 0); this.makePatch(T, true); }
     this.buildFlowers();
     this.buildPads();
     this.initParticles();
@@ -575,7 +576,7 @@ export class Garden {
       if (r.state === 'tamed') continue;
       if (Math.hypot(r.x - P.x, r.z - P.z) < 82) this.tame(r);
     }
-    for (const T of this.choppable) {   // the spin also chops trees: 3 hits fell one (it regrows later)
+    for (const T of this.choppable) {   // the spin also chops trees: 3 hits fell one; flowers and grass grow in its place
       if (T.state === 'alive' && Math.hypot(T.x - P.x, T.z - P.z) < 66) this.chop(T);
     }
   }
@@ -589,7 +590,28 @@ export class Garden {
       this.sfx('playBossHit');
       this.burst(T.x, 30, T.z, 30, T.col, 110, 120, 160);
       this.dropCoins(T.x, T.z, 3);
+      if (!this.felled.includes(T.i)) { this.felled.push(T.i); this.save(); }
     }
+  }
+  /** Where a tree was felled, a little patch of flowers and grass grows (decoration only: it cannot be chopped). */
+  makePatch(T, instant) {
+    const g = new THREE.Group(), r = rng(T.i * 131 + 7);
+    this.patchMats = this.patchMats || {};
+    const mat = (c) => this.patchMats[c] || (this.patchMats[c] = std(c, { roughness: 0.7 }));
+    const fc = [0xff9ec0, 0xffe27a, 0xffffff, 0xb6a2ff, 0xff8f8f];
+    for (let i = 0; i < 18; i++) {
+      const a = r() * 6.283, d = 4 + Math.sqrt(r()) * 32, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      const h = new THREE.Mesh(SPH_S, mat(fc[Math.floor(r() * fc.length)])); h.position.set(x, 6.4, z); h.scale.setScalar(3.4); g.add(h);
+      const st = new THREE.Mesh(CYL, mat(0x4b9a3e)); st.position.set(x, 3.1, z); st.scale.set(0.6, 6.2, 0.6); g.add(st);
+    }
+    const cone = this.tuftGeo || (this.tuftGeo = new THREE.ConeGeometry(1, 1, 3));
+    for (let i = 0; i < 34; i++) {
+      const a = r() * 6.283, d = Math.sqrt(r()) * 38, hh = 7 + r() * 7;
+      const t = new THREE.Mesh(cone, mat(new THREE.Color().setHSL(0.25 + r() * 0.04, 0.55, 0.38 + r() * 0.12).getHex()));
+      t.position.set(Math.cos(a) * d, hh / 2, Math.sin(a) * d); t.scale.set(3, hh, 3); t.rotation.y = r() * 3; g.add(t);
+    }
+    g.position.set(T.x, 0, T.z); this.scene.add(g); T.patch = g;
+    if (instant) T.patchK = 1; else { g.scale.setScalar(0.001); T.patchK = 0; }
   }
   writeTree(T, k, off) {
     const { trunks, leaves } = this.treeMeshes, s = T.s, kk = Math.max(0.0001, k);
@@ -604,14 +626,11 @@ export class Garden {
       } else if (T.state === 'falling') {
         T.t += dt; const k = Math.min(1, T.t / 0.4);
         this.writeTree(T, 1 - k * k, Math.sin(this.gameTime * 40) * 2 * (1 - k));
-        if (k >= 1) { T.state = 'felled'; T.t = 0; }
+        if (k >= 1) { T.state = 'felled'; T.t = 0; this.makePatch(T, false); }
       } else if (T.state === 'felled') {
-        T.t += dt;
-        if (T.t > 50 && Math.hypot(T.x - this.P.x, T.z - this.P.z) > 60) { T.state = 'growing'; T.t = 0; T.hp = 3; }
-      } else if (T.state === 'growing') {
-        T.t += dt; const k = Math.min(1, T.t / 1.2);
-        this.writeTree(T, easeOutBack(k), 0);
-        if (k >= 1) { T.state = 'alive'; T.obs.r = T.r0; this.writeTree(T, 1, 0); }
+        T.t += dt; const k = Math.min(1, T.t / 1.4);
+        T.patch.scale.setScalar(Math.max(0.001, easeOutBack(k)));
+        if (k >= 1) { T.state = 'done'; T.patch.scale.setScalar(1); }
       }
     }
   }
